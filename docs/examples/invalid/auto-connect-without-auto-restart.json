@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "profiles": [
+    {
+      "name": "a",
+      "port": 8080,
+      "autoConnect": true,
+      "interactive": false,
+      "candidates": [
+        {
+          "host": "x"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "networks": { "home": { "gatewayMac": "00:00:5e:00:53" } },
+  "profiles": [
+    { "name": "a", "port": 8080, "candidates": [ { "host": "x", "whenNetwork": "home" } ] }
+  ]
+}

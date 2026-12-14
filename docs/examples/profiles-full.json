@@ -1,0 +1,29 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cadeauthom/Giftunnel/main/docs/profiles.schema.json",
+  "version": 1,
+  "networks": {
+    "home": {
+      "gatewayMac": "00:00:5e:00:53:01"
+    }
+  },
+  "profiles": [
+    {
+      "name": "frontdoor",
+      "port": 8080,
+      "autoRestart": true,
+      "autoConnect": true,
+      "interactive": false,
+      "candidates": [
+        {
+          "host": "gw",
+          "whenNetwork": "home",
+          "connectTimeoutSeconds": 3
+        },
+        {
+          "configFile": "~/.ssh/tunnels.conf",
+          "host": "frontdoor"
+        }
+      ]
+    }
+  ]
+}

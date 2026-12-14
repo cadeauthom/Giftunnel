@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# Checks what building Giftunnel needs and writes config.mk: the options and the tools of
+# the Makefile.
+# Run it again to change an option, or edit config.mk by hand. See ./configure --help.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+usage() {
+    cat <<'EOF'
+usage: ./configure [options]
+
+  --prefix=DIR          install the app in DIR            (default: /Applications)
+  --sign-identity=NAME  code signing certificate of the login keychain, created by
+                        make cert / make install          (default: "Giftunnel local")
+  --ad-hoc              ad hoc signature, no certificate (macOS forgets the
+                        app's permissions after each update)
+  --ad-hoc-builds       ad hoc signature for the apps of build/ (make, make debug);
+                        make install signs the installed copy with the certificate
+                        (no keychain prompt when building; build/ apps lose their
+                        permissions after each build)
+  --link-dir=DIR        folder of the giftunnel command   (default: ~/.local/bin)
+  --no-confirm          make install / uninstall quit the running app without asking
+  --no-osize            optimize Giftunnel for speed instead of size (release)
+  --no-strip            keep the symbols in release builds
+  -h, --help            this help
+EOF
+}
+
+PREFIX=/Applications
+SIGN_IDENTITY="Giftunnel local"
+LINK_DIR="$HOME/.local/bin"
+CONFIRM=yes
+OSIZE=yes
+STRIP=yes
+AD_HOC_BUILDS=no
+
+for arg in "$@"; do
+    case "$arg" in
+        --prefix=*) PREFIX="${arg#*=}" ;;
+        --sign-identity=*) SIGN_IDENTITY="${arg#*=}" ;;
+        --ad-hoc) SIGN_IDENTITY=- ;;
+        --ad-hoc-builds) AD_HOC_BUILDS=yes ;;
+        --link-dir=*) LINK_DIR="${arg#*=}" ;;
+        --no-confirm) CONFIRM=no ;;
+        --no-osize) OSIZE=no ;;
+        --no-strip) STRIP=no ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "configure: unknown option $arg" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+# ~ is not expanded inside --prefix=~/x by the shell.
+PREFIX="${PREFIX/#\~/$HOME}"
+LINK_DIR="${LINK_DIR/#\~/$HOME}"
+[ -n "$SIGN_IDENTITY" ] || { echo "configure: --sign-identity must not be empty (--ad-hoc for none)" >&2; exit 2; }
+if [ "$AD_HOC_BUILDS" = yes ]; then BUILD_SIGN_IDENTITY=-; else BUILD_SIGN_IDENTITY="$SIGN_IDENTITY"; fi
+# Any other character is fine (the Makefile passes these values through the environment);
+# a line break cannot be written in config.mk.
+for value in "$PREFIX" "$SIGN_IDENTITY" "$LINK_DIR"; do
+    case "$value" in *$'\n'*|*$'\r'*)
+        echo "configure: a line break is not allowed in --prefix, --sign-identity or --link-dir" >&2; exit 2 ;;
+    esac
+done
+
+# A value as make reads it after `:=`: $ doubled, # escaped, leading spaces and a final
+# backslash kept by an empty $() around it.
+make_value() {
+    local text="${1//\$/\$\$}"
+    text="${text//#/\\#}"
+    printf '$()%s$()' "$text"
+}
+
+problems=()
+check() {  # check <description> <command…>: records a problem when the command fails
+    local what="$1"; shift
+    if "$@" >/dev/null 2>&1; then
+        printf '  ok   %s\n' "$what"
+    else
+        printf '  --   %s\n' "$what"
+        problems+=("$what")
+    fi
+}
+
+echo "Checking the build environment:"
+macos="$(sw_vers -productVersion)"
+check "macOS 15 or later (found $macos)" test "${macos%%.*}" -ge 15
+check "Command Line Tools (xcode-select -p)" xcode-select -p
+swift_version="$(xcrun swift --version 2>/dev/null | sed -n 's/.*Swift version \([0-9][0-9]*\)\..*/\1/p' | head -n 1)"
+check "Swift 6 or later (found ${swift_version:-none})" test "${swift_version:-0}" -ge 6
+# Tools of the Makefile: full paths written to config.mk.
+LSREGISTER_PATH=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+for tool in swift codesign iconutil strip; do
+    check "$tool" xcrun --find "$tool"
+done
+for tool in ditto pgrep perl open plutil git; do
+    check "$tool" test -x "/usr/bin/$tool"
+done
+check "lsregister (Launch Services)" test -x "$LSREGISTER_PATH"
+if [ "$SIGN_IDENTITY" != - ]; then
+    check "openssl (signing certificate)" test -x /usr/bin/openssl
+    check "security (keychain)" test -x /usr/bin/security
+fi
+
+if [ ${#problems[@]} -gt 0 ]; then
+    echo "configure: missing: ${problems[*]}" >&2
+    echo "Install the Command Line Tools with: xcode-select --install" >&2
+    exit 1
+fi
+
+# With the Command Line Tools only, SwiftPM sometimes gives the compiler a wrong macro
+# plugin path (@Test, #expect, @Observable then fail at random): pass the active
+# toolchain's plugin folders explicitly.
+plugin_flags=""
+swift_bin="$(dirname "$(xcrun --find swift)")"
+for dir in plugins plugins/testing; do
+    path="$(cd "$swift_bin/../lib/swift/host/$dir" 2>/dev/null && pwd || true)"
+    [ -n "$path" ] && plugin_flags+="${plugin_flags:+ }-Xswiftc -plugin-path -Xswiftc $path"
+done
+
+cat > config.mk <<EOF
+# Options and tools of the Makefile, written by ./configure on $(date '+%Y-%m-%d %H:%M').
+# Change them with ./configure (see ./configure --help) or here, by hand.
+
+# --- Options
+
+# Folder where make install puts Giftunnel.app.
+PREFIX := $(make_value "$PREFIX")
+# Code signing certificate (login keychain), created by make cert; - for ad hoc.
+SIGN_IDENTITY := $(make_value "$SIGN_IDENTITY")
+# Signature of the apps of build/ (make, make debug): - for ad hoc, then make install
+# signs the installed copy with SIGN_IDENTITY.
+BUILD_SIGN_IDENTITY := $(make_value "$BUILD_SIGN_IDENTITY")
+# Folder of the giftunnel command (a symbolic link to the installed app).
+LINK_DIR := $(make_value "$LINK_DIR")
+# yes: make install / uninstall ask before quitting the running app.
+CONFIRM := $CONFIRM
+# yes: release Giftunnel optimized for size (-Osize).
+OSIZE := $OSIZE
+# yes: release binaries without symbols.
+STRIP_SYMBOLS := $STRIP
+
+# --- Detected
+# Macro plugin folders of the active toolchain (Command Line Tools: SwiftPM may pass a
+# wrong one, then @Test, #expect, @Observable fail to expand at random).
+SWIFT_PLUGIN_FLAGS := $plugin_flags
+SWIFT := $(xcrun --find swift)
+CODESIGN := $(xcrun --find codesign)
+ICONUTIL := $(xcrun --find iconutil)
+STRIP := $(xcrun --find strip)
+DITTO := /usr/bin/ditto
+PGREP := /usr/bin/pgrep
+PERL := /usr/bin/perl
+OPEN := /usr/bin/open
+PLUTIL := /usr/bin/plutil
+GIT := /usr/bin/git
+OPENSSL := /usr/bin/openssl
+SECURITY := /usr/bin/security
+LSREGISTER := $LSREGISTER_PATH
+EOF
+
+echo "Wrote config.mk (options):"
+printf '  %s := %s\n' PREFIX "$PREFIX" SIGN_IDENTITY "$SIGN_IDENTITY" \
+    BUILD_SIGN_IDENTITY "$BUILD_SIGN_IDENTITY" LINK_DIR "$LINK_DIR" CONFIRM "$CONFIRM" \
+    OSIZE "$OSIZE" STRIP_SYMBOLS "$STRIP"

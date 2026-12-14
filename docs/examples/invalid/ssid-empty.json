@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "networks": { "home": { "gatewayMac": "*", "ssid": "" } },
+  "profiles": [
+    { "name": "a", "port": 8080, "candidates": [ { "host": "x", "whenNetwork": "home" } ] }
+  ]
+}

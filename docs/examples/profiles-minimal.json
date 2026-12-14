@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cadeauthom/Giftunnel/main/docs/profiles.schema.json",
+  "version": 1,
+  "profiles": [
+    {
+      "name": "frontdoor",
+      "port": 8080,
+      "candidates": [
+        {
+          "host": "frontdoor"
+        }
+      ]
+    }
+  ]
+}

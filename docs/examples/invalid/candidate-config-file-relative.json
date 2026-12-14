@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "profiles": [
+    { "name": "a", "port": 8080, "candidates": [ { "configFile": "tunnels.conf", "host": "gw" } ] }
+  ]
+}

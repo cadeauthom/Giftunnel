@@ -1,0 +1,56 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cadeauthom/Giftunnel/main/docs/profiles.schema.json",
+  "version": 1,
+  "networks": {
+    "example-wifi": {
+      "gatewayMac": "*",
+      "ssid": "example-wifi"
+    }
+  },
+  "profiles": [
+    {
+      "name": "frontdoor",
+      "port": 8080,
+      "autoRestart": true,
+      "candidates": [
+        {
+          "host": "gw",
+          "whenNetwork": "example-wifi",
+          "connectTimeoutSeconds": 3
+        },
+        {
+          "host": "frontdoor"
+        }
+      ]
+    },
+    {
+      "name": "cluster",
+      "port": 8080,
+      "candidates": [
+        {
+          "host": "cluster"
+        }
+      ]
+    },
+    {
+      "name": "lab",
+      "port": 8081,
+      "interactive": true,
+      "candidates": [
+        {
+          "host": "lab-gateway"
+        }
+      ]
+    },
+    {
+      "name": "lab-batch",
+      "port": 8082,
+      "interactive": false,
+      "candidates": [
+        {
+          "host": "lab-gateway"
+        }
+      ]
+    }
+  ]
+}

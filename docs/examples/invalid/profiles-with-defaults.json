@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "defaults": {
+    "maxRestarts": 3
+  },
+  "profiles": [
+    {
+      "name": "a",
+      "port": 8080,
+      "candidates": [
+        {
+          "host": "x"
+        }
+      ]
+    }
+  ]
+}

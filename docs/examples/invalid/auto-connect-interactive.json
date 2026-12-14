@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "profiles": [
+    {
+      "name": "a",
+      "port": 8080,
+      "autoRestart": true,
+      "autoConnect": true,
+      "interactive": true,
+      "candidates": [
+        {
+          "host": "x"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "networks": { "example-network-name-longer-than-32-bytes": { "gatewayMac": "00:00:5e:00:53:01" } },
+  "profiles": [
+    { "name": "a", "port": 8080, "candidates": [ { "host": "x", "whenNetwork": "example-network-name-longer-than-32-bytes" } ] }
+  ]
+}

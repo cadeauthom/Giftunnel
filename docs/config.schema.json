@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/cadeauthom/Giftunnel/main/docs/config.schema.json",
+  "title": "Giftunnel general settings (config.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    },
+    "toggleAutoConnectShortcut": {
+      "type": ["string", "null"],
+      "default": null,
+      "pattern": "^(ctrl\\+)?(opt\\+)?(shift\\+)?(cmd\\+)?([a-z0-9]|f([1-9]|1[0-2])|space)$",
+      "description": "Global shortcut of Start all / Stop all (Auto connect profiles), e.g. ctrl+opt+cmd+g. At least one of ctrl, opt, cmd (checked by the app)."
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sshPath": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(/|~/|~$)",
+          "default": "/usr/bin/ssh"
+        },
+        "serverAliveInterval": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999,
+          "default": 30
+        },
+        "serverAliveCountMax": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99,
+          "default": 3
+        },
+        "connectTimeoutSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999,
+          "default": 10
+        },
+        "restartDelaySeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "default": 2
+        },
+        "maxRestarts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99,
+          "default": 5
+        },
+        "restartWindowMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999,
+          "default": 5
+        },
+        "stopGraceSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999,
+          "default": 3
+        }
+      }
+    },
+    "logs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxLines": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 999999,
+          "default": 2000
+        },
+        "directory": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(/|~/|~$)",
+          "default": "~/Library/Logs/Giftunnel"
+        }
+      }
+    },
+    "cutOn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sleepLongerThanMinutes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9999,
+          "default": 15
+        },
+        "screenLock": {
+          "type": "boolean",
+          "default": false
+        },
+        "screensaver": {
+          "type": "boolean",
+          "default": false
+        },
+        "userSwitch": {
+          "type": "boolean",
+          "default": true
+        },
+        "networkChange": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  }
+}

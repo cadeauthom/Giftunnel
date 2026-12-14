@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "profiles": [
+    { "name": "lab (old)", "port": 8080, "candidates": [ { "host": "x" } ] }
+  ]
+}

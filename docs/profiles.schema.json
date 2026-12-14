@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/cadeauthom/Giftunnel/main/docs/profiles.schema.json",
+  "title": "Giftunnel profiles (profiles.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    },
+    "networks": {
+      "type": "object",
+      "propertyNames": {
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/network"
+      },
+      "description": "Named networks referred to by whenNetwork (names: the Wi-Fi name rule, 1 to 32 bytes in UTF-8, checked by the app)."
+    },
+    "profiles": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/profile"
+      }
+    }
+  },
+  "$defs": {
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "port",
+        "candidates"
+      ],
+      "if": {
+        "properties": {
+          "autoConnect": {
+            "const": true
+          }
+        },
+        "required": [
+          "autoConnect"
+        ]
+      },
+      "then": {
+        "properties": {
+          "autoRestart": {
+            "const": true
+          },
+          "interactive": {
+            "const": false
+          }
+        },
+        "required": [
+          "autoRestart"
+        ]
+      },
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._][A-Za-z0-9._-]*$",
+          "maxLength": 24,
+          "description": "Letters, digits, '.', '_' and '-' only; not starting with '-'; at most 24 characters."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "autoRestart": {
+          "type": "boolean",
+          "default": false
+        },
+        "autoConnect": {
+          "type": "boolean",
+          "default": false,
+          "description": "Start at each launch of the app and retry on reconnection. Requires autoRestart true and interactive false; several profiles of a port may have it."
+        },
+        "interactive": {
+          "type": "boolean",
+          "default": false
+        },
+        "candidates": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/candidate"
+          }
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host"
+      ],
+      "properties": {
+        "configFile": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(/|~/|~$)[^\"*?\\[\\u0000-\\u001F\\u007F]*$",
+          "description": "ssh config file read instead of ~/.ssh/config and /etc/ssh/ssh_config, like ssh -F (included by the file the app passes with -F)."
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\s\\u0000-\\u001F\\u007F-][^\\s\\u0000-\\u001F\\u007F]*$"
+        },
+        "whenNetwork": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of a network of networks (existence checked by the app)."
+        },
+        "connectTimeoutSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gatewayMac"
+      ],
+      "if": {
+        "properties": {
+          "gatewayMac": {
+            "const": "*"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ssid"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "ssid"
+          ]
+        }
+      },
+      "properties": {
+        "gatewayMac": {
+          "type": "string",
+          "pattern": "^([0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}|\\*)$",
+          "description": "Router MAC (lowercase), or * for a Wi-Fi network matched by ssid, any router."
+        },
+        "ssid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Wi-Fi name, with gatewayMac * only; at most 32 bytes in UTF-8 (checked by the app)."
+        }
+      }
+    }
+  }
+}

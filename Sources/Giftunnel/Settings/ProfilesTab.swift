@@ -1,0 +1,210 @@
+import SwiftUI
+import GiftunnelCore
+
+struct ProfilesTab: View {
+    @Bindable var draft: SettingsDraft
+    let model: AppModel
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                List(selection: $draft.selection) {
+                    ForEach(Array(draft.config.profiles.enumerated()), id: \.offset) { index, profile in
+                        HStack {
+                            let name = profile.name
+                            Text(name.isEmpty ? "unnamed" : name)
+                                .italic(name.isEmpty)
+                                .foregroundStyle(name.isEmpty ? .secondary : .primary)
+                                .lineLimit(1)
+                            Spacer()
+                            if !draft.issues(ofProfile: index).isEmpty {
+                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            }
+                            Text(String(profile.port)).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        .tag(index)
+                    }
+                    .onMove { draft.config.profiles.move(fromOffsets: $0, toOffset: $1) }
+                }
+                .listStyle(.bordered(alternatesRowBackgrounds: true))
+                HStack(spacing: 4) {
+                    Button { draft.addProfile() } label: { Image(systemName: "plus").frame(width: 16) }
+                        .help("New profile")
+                    Button { draft.deleteProfile() } label: { Image(systemName: "minus").frame(width: 16) }
+                        .help("Delete profile")
+                        .disabled(draft.selection == nil)
+                    Button { draft.duplicateProfile() } label: {
+                        Image(systemName: "plus.square.on.square").frame(width: 16)
+                    }
+                    .help("Duplicate profile")
+                    .disabled(draft.selection == nil)
+                    Spacer()
+                    Button { model.importProfile() } label: {
+                        Image(systemName: "square.and.arrow.down").frame(width: 16)
+                    }
+                    .help("Import… a profile file (~/.config/giftunnel/profiles)")
+                    Button { model.exportSelectedProfile() } label: {
+                        Image(systemName: "square.and.arrow.up").frame(width: 16)
+                    }
+                    .help("Export… the profile to ~/.config/giftunnel/profiles/<name>.json")
+                    .disabled(draft.selection == nil)
+                }
+                .controlSize(.small)
+            }
+            .frame(width: 210)
+
+            if let index = draft.selection, draft.config.profiles.indices.contains(index) {
+                ScrollView {
+                    ProfileEditor(draft: draft, model: model, index: index)
+                        .padding(.trailing, 4)
+                }
+            } else {
+                Text("No profile selected").foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .padding(16)
+    }
+}
+
+private struct ProfileEditor: View {
+    @Bindable var draft: SettingsDraft
+    let model: AppModel
+    let index: Int
+
+    private var profile: Binding<Config.Profile> { draft.profile(index) }
+
+    /// Under the Auto connect toggle: what it needs, and what it does.
+    private func autoConnectNote(_ p: Config.Profile) -> String {
+        if !p.autoRestart || p.interactive {
+            return "Needs Auto restart on and Interactive off (no password dialog when it starts by itself)."
+        }
+        return MenuProfileRow.autoConnectBehaviour
+    }
+
+    /// Binding to candidate `i`, safe once the candidate was removed (see `profile(_:)`).
+    private func candidate(_ i: Int) -> Binding<Config.Candidate> {
+        let profile = self.profile
+        return Binding(
+            get: {
+                let candidates = profile.wrappedValue.candidates
+                return candidates.indices.contains(i) ? candidates[i] : Config.Candidate(host: "")
+            },
+            set: {
+                guard profile.wrappedValue.candidates.indices.contains(i) else { return }
+                profile.wrappedValue.candidates[i] = $0
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            GroupBox {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
+                    GridRow {
+                        Text("Name").gridColumnAlignment(.trailing)
+                        TextField("Name", text: Input.name(profile.name),
+                                  prompt: Text("prefilled with the first host"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 220)
+                    }
+                    GridRow {
+                        Text("Local SOCKS port")
+                        HStack {
+                            NumberField(profile.port, range: Config.Profile.allowedPorts,
+                                        prompt: String(Config.Profile.defaultPort), width: 70)
+                            Text("1024–65535").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    GridRow {
+                        Text("Options")
+                        VStack(alignment: .leading, spacing: 6) {
+                            Toggle("\(MenuProfileRow.autoRestartSymbol)  Auto restart", isOn: Binding(
+                                get: { profile.wrappedValue.autoRestart },
+                                set: { profile.wrappedValue.setAutoRestart($0) }
+                            ))
+                            .help("Relaunch when ssh dies on its own (public key authentication only)")
+                            Toggle("\(MenuProfileRow.autoConnectSymbol)  Auto connect", isOn: profile.autoConnect)
+                                .padding(.leading, 20)
+                                .disabled(!profile.wrappedValue.autoRestart || profile.wrappedValue.interactive)
+                                .help(MenuProfileRow.autoConnectBehaviour)
+                            Text(autoConnectNote(profile.wrappedValue))
+                                .font(.caption).foregroundStyle(.secondary)
+                                .padding(.leading, 40)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Toggle("Interactive (password and host key prompts)", isOn: Binding(
+                                get: { profile.wrappedValue.interactive },
+                                set: { profile.wrappedValue.setInteractive($0) }
+                            ))
+                                .help("Off: ssh never asks anything (BatchMode) and fails at once if it needs a password")
+                        }
+                    }
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } label: {
+                Text("Profile").font(.headline)
+            }
+
+            GroupBox {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(profile.candidates.indices, id: \.self) { i in
+                        if i > 0 { Divider().padding(.vertical, 6) }
+                        CandidateRow(
+                            candidate: candidate(i),
+                            position: i + 1,
+                            aliases: draft.aliases,
+                            fileAliases: profile.wrappedValue.candidates[i].configFile.map { draft.aliases(in: $0) } ?? [],
+                            canMoveUp: i > 0,
+                            canMoveDown: i < profile.wrappedValue.candidates.count - 1,
+                            canDelete: profile.wrappedValue.candidates.count > 1,
+                            defaultTimeout: draft.config.defaults.connectTimeoutSeconds,
+                            wifi: draft.wifi,
+                            networks: draft.config.networks,
+                            now: draft.now,
+                            canNameRouter: draft.canNameCurrentRouter,
+                            nameRouter: {
+                                model.refreshWiFiChoices()
+                                draft.nameCurrentRouter(assign: (index, i))
+                            },
+                            addWiFi: { ssid in
+                                model.refreshWiFiChoices()
+                                draft.addWiFi(ssid, assign: (index, i))
+                            },
+                            askLocation: { model.network.requestLocationAccess() },
+                            move: { offset in
+                                let candidates = profile.wrappedValue.candidates
+                                guard candidates.indices.contains(i), candidates.indices.contains(i + offset) else { return }
+                                profile.wrappedValue.candidates.swapAt(i, i + offset)
+                            },
+                            delete: {
+                                guard profile.wrappedValue.candidates.indices.contains(i) else { return }
+                                profile.wrappedValue.candidates.remove(at: i)
+                            }
+                        )
+                    }
+                    Divider().padding(.vertical, 6)
+                    Button("Add host", systemImage: "plus") {
+                        profile.wrappedValue.candidates.append(.init(host: ""))
+                    }
+                    .buttonStyle(.borderless)
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } label: {
+                Text("SSH hosts, tried in order").font(.headline)
+            }
+
+            let issues = draft.issues(ofProfile: index)
+            if !issues.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(issues, id: \.description) { issue in
+                        Label(issue.message, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+        }
+    }
+}

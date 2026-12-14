@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cadeauthom/Giftunnel/main/docs/config.schema.json",
+  "version": 1,
+  "defaults": {
+    "sshPath": "/usr/bin/ssh",
+    "serverAliveInterval": 30,
+    "serverAliveCountMax": 3,
+    "connectTimeoutSeconds": 10,
+    "restartDelaySeconds": 2,
+    "maxRestarts": 5,
+    "restartWindowMinutes": 5,
+    "stopGraceSeconds": 3
+  },
+  "logs": {
+    "maxLines": 2000,
+    "directory": "~/Library/Logs/Giftunnel"
+  },
+  "cutOn": {
+    "sleepLongerThanMinutes": 15,
+    "screenLock": false,
+    "screensaver": false,
+    "userSwitch": true,
+    "networkChange": true
+  },
+  "toggleAutoConnectShortcut": null
+}
