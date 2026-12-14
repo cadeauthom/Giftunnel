@@ -41,8 +41,6 @@ struct StateDiagram: View {
         var control2: CGPoint? = nil
         /// Where the label sits along the curve (0 at the start, 1 at the end).
         var labelAt: CGFloat = 0.5
-        /// Moves the label off its arrow, beside a bundle of arrows.
-        var labelShift: CGFloat = 0
         /// Dashed: back to Off.
         var dashed = false
     }
@@ -67,33 +65,33 @@ struct StateDiagram: View {
     static let nodes: [Node] = [
         Node(dot: "⚪", name: "Off", center: CGPoint(x: 62, y: 330)),
         Node(dot: "🟡", name: "Connecting", center: c),
-        Node(dot: "🟠", name: "Cut", center: CGPoint(x: 270, y: 150)),
-        Node(dot: "🔴", name: "Failed", center: CGPoint(x: 620, y: 600)),
+        Node(dot: "🟠", name: "Cut", center: CGPoint(x: 535, y: 600)),
+        Node(dot: "🔴", name: "Failed", center: CGPoint(x: 270, y: 150)),
         Node(dot: "🟢", name: "Running", center: CGPoint(x: 620, y: 60)),
     ]
 
     static let edges: [Edge] = [
-        Edge(from: stopped, to: connecting, label: "start", kind: .you, bend: -28),
-        Edge(from: stopped, to: connecting, label: "⏻ at launch", kind: .app),
+        Edge(from: stopped, to: connecting, label: "start", kind: .you, bend: -16, labelAt: 0.4),
+        Edge(from: stopped, to: connecting, label: "⏻ at launch", kind: .app, bend: 10, labelAt: 0.55),
         Edge(from: connecting, to: stopped, label: "stop", kind: .you, bend: -28, dashed: true),
         Edge(from: connecting, to: running, label: "connected", kind: .event),
         Edge(from: running, to: connecting, label: "♻️ restart", kind: .you, bend: -28, labelAt: 0.55),
         Edge(from: running, to: connecting, label: "↻ relaunch", kind: .app, bend: 28, labelAt: 0.45),
         Edge(from: connecting, to: connecting, label: "♻️ restart", kind: .you,
-             control: c + CGVector(dx: 110, dy: -45), control2: c + CGVector(dx: 110, dy: 45)),
-        Edge(from: connecting, to: cut, label: "system event", kind: .event, bend: 33, labelAt: 0.6, labelShift: 36),
-        Edge(from: cut, to: connecting, label: "💫 retry", kind: .you, bend: 11),
-        Edge(from: cut, to: connecting, label: "💢 force", kind: .you, bend: -11, labelAt: 0.45),
-        Edge(from: cut, to: connecting, label: "⏻ reconnect", kind: .app, bend: 33, labelAt: 0.45, labelShift: -36),
-        Edge(from: running, to: cut, label: "system event", kind: .event),
-        Edge(from: cut, to: stopped, label: "dismiss", kind: .you, dashed: true),
+             control: c + CGVector(dx: 176, dy: -50), control2: c + CGVector(dx: 176, dy: 50)),
+        Edge(from: connecting, to: cut, label: "system event", kind: .event, bend: 76, labelAt: 0.5),
+        Edge(from: cut, to: connecting, label: "💫 retry", kind: .you, bend: -14, labelAt: 0.62),
+        Edge(from: cut, to: connecting, label: "💢 force", kind: .you, bend: -38, labelAt: 0.3),
+        Edge(from: cut, to: connecting, label: "⏻ reconnect", kind: .app, bend: 18, labelAt: 0.44),
+        Edge(from: running, to: cut, label: "system event", kind: .event, bend: -66),
+        Edge(from: cut, to: stopped, label: "dismiss", kind: .you, bend: -45, dashed: true),
         Edge(from: running, to: stopped, label: "stop", kind: .you, bend: 120, dashed: true),
-        Edge(from: connecting, to: failed, label: "gave up", kind: .event, bend: 40, labelAt: 0.55),
-        Edge(from: failed, to: connecting, label: "💫 retry", kind: .you, bend: -16),
-        Edge(from: failed, to: connecting, label: "💢 force", kind: .you, bend: 16),
-        Edge(from: failed, to: connecting, label: "⏻ reconnect", kind: .app, bend: 40, labelAt: 0.55, labelShift: 36),
+        Edge(from: connecting, to: failed, label: "gave up", kind: .event, bend: 46, labelAt: 0.55),
+        Edge(from: failed, to: connecting, label: "💫 retry", kind: .you, bend: -24, labelAt: 0.62),
+        Edge(from: failed, to: connecting, label: "💢 force", kind: .you, bend: 6, labelAt: 0.3),
+        Edge(from: failed, to: connecting, label: "⏻ reconnect", kind: .app, bend: 26, labelAt: 0.6),
         Edge(from: running, to: failed, label: "ssh died (no ↻)", kind: .event, bend: -25),
-        Edge(from: failed, to: stopped, label: "dismiss", kind: .you, bend: -85, dashed: true),
+        Edge(from: failed, to: stopped, label: "dismiss", kind: .you, dashed: true),
     ]
 
     /// The table under the diagram: the words of the arrows, explained, grouped by colour.
@@ -219,7 +217,7 @@ struct StateDiagram: View {
             .overlay(Capsule().strokeBorder(edge.kind.color.opacity(0.5)))
             .opacity(isLit(edge) ? 1 : 0.25)
             .hovering(focusState.projectedValue, .term(edge.label))
-            .position(Self.point(of: edge, at: edge.labelAt) + CGVector(dx: edge.labelShift, dy: 0))
+            .position(Self.point(of: edge, at: edge.labelAt))
     }
 
     private func key(_ kind: Kind, _ text: String, dashed: Bool = false) -> some View {
