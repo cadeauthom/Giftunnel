@@ -115,7 +115,9 @@ keeps app logs, shown by the Console app).
 ## `cutOn`
 
 Global for all profiles. A cut kills the tunnel; it is not relaunched until the user starts it,
-unless its profile has `autoConnect`.
+unless its profile has `autoConnect`. Not a setting: when ssh dies while there is no network,
+a profile with `autoRestart` is cut (`network lost`) and relaunched when the network is back
+(ARCHITECTURE §4.2).
 
 | Key | Type | Default | Description |
 |---|---|---|---|

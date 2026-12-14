@@ -8,6 +8,9 @@ public enum CutReason: Equatable, Sendable, CustomStringConvertible {
     case screensaver
     case userSwitch
     case networkChange
+    /// ssh died while there was no network; a profile with `autoRestart` is relaunched
+    /// when the network is back (§6.3).
+    case networkLost
 
     public var description: String {
         switch self {
@@ -16,6 +19,7 @@ public enum CutReason: Equatable, Sendable, CustomStringConvertible {
         case .screensaver: return "screensaver"
         case .userSwitch: return "user switch"
         case .networkChange: return "network change"
+        case .networkLost: return "network lost"
         }
     }
 }

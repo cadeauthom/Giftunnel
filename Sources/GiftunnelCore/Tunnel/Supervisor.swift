@@ -56,7 +56,9 @@ public final class Supervisor {
     private let deps: Dependencies
     let selector: CandidateSelector
     public private(set) var config: Config
-    public private(set) var isSuspended = false
+    /// Why the supervisor is suspended (§6.3), nil when it is not.
+    public private(set) var suspendCause: SuspendCause?
+    public var isSuspended: Bool { suspendCause != nil }
     /// Primary interface of the network path (from `NWPathMonitor`), `nil` if none.
     public private(set) var primaryInterface: String?
 
@@ -279,15 +281,16 @@ public final class Supervisor {
         return cut
     }
 
-    /// Unexpected ssh exits are queued instead of handled (asleep, no network).
-    func suspend() {
-        isSuspended = true
+    /// Unexpected ssh exits are queued instead of handled (asleep), or end in a cut or a
+    /// failure at once (no network).
+    func suspend(_ cause: SuspendCause = .sleep) {
+        suspendCause = cause
     }
 
     /// Ends the suspension and handles the queued exits (§4.2).
     public func resume() {
         guard isSuspended else { return }
-        isSuspended = false
+        suspendCause = nil
         controllers.values.sorted { $0.port < $1.port }.forEach { $0.resume() }
     }
 
@@ -332,4 +335,10 @@ extension Supervisor: TunnelContext {
         whenAllExited = []
         callbacks.forEach { $0() }
     }
+}
+
+/// Why the supervisor is suspended (§6.3).
+public enum SuspendCause: Equatable, Sendable {
+    case sleep
+    case noNetwork
 }

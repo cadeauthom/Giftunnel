@@ -187,7 +187,7 @@ public final class SystemEventHandler {
         }
         guard satisfied else {
             pathSatisfied = false
-            supervisor.suspend()
+            supervisor.suspend(isAsleep ? .sleep : .noNetwork)
             return
         }
         pathSatisfied = true

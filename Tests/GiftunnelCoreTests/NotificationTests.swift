@@ -90,6 +90,21 @@ import Testing
         #expect(seen().last?.attended == true)
     }
 
+    @Test func aLostNetworkIsNotifiedAsACutOrAFailure() {
+        let h = Harness()
+        let seen = recording(h)
+        h.supervisor.start(Harness.frontdoor, from: .menu)
+        h.becomeReady()
+        h.supervisor.start(Harness.lab, from: .menu)
+        h.becomeReady(8081)
+        h.supervisor.suspend(.noNetwork)
+        h.sshDies(port: 8081)  // the last launched: lab
+        h.sshDies()
+        let notices = seen().compactMap { TunnelNotice.notice(for: $0, settings: on) }
+        #expect(notices.map(\.title) == ["🔴 lab (8081) failed", "🟠 frontdoor (8080) cut"])
+        #expect(notices.last?.body == "Cut: network lost")
+    }
+
     // MARK: Setting
 
     @Test func settingIsReadWrittenAndChecked() throws {

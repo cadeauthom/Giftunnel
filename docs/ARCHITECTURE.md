@@ -22,7 +22,7 @@ from the app; the config file is JSON.
 | D8 | Candidates are tried in order; a candidate may have one network condition, `whenNetwork`: a **named network** of the `networks` table of `profiles.json`, either a **router** (gateway MAC of the default route, Wi-Fi or cable) or a **Wi-Fi** (its name, any router: `gatewayMac` `*`); not on that network → skipped | LAN (`gw`) vs public (`frontdoor`), set without network skills |
 | D9 | All candidates failed = **failure**, no retry (at start and at auto-restart) | Requirement |
 | D10 | `autoRestart`: relaunch when ssh dies on its own, until stopped or cut | Requirement |
-| D11 | `cutOn` is **global**; a cut **kills** the tunnel and disables relaunch; the user restarts manually | Requirement |
+| D11 | `cutOn` is **global**; a cut **kills** the tunnel and disables relaunch; the user restarts manually (except a cut by a lost network, §4.2) | Requirement |
 | D12 | Default `cutOn`: sleep > 15 min, user switch, network change. Not: screen lock, screensaver | Requirement |
 | D13 | Network change = the gateway MAC of the default route changed (identified ↔ not identified counts; Ethernet ↔ Wi-Fi on the same box does not) | Requirement |
 | D14 | Passwords/passphrases via an askpass GUI helper (or the terminal of the `giftunnel start` / `restart` waiting for the tunnel, §5.1), only for profiles with `interactive: true`; `interactive` is false by default and adds `BatchMode=yes`. Keys come from `ssh-agent` and `~/.ssh/config` (`IdentityFile`): no key field in Giftunnel | No terminal in a GUI app (except the one of a waiting `giftunnel start`, §5.1); most tunnels use keys, a password dialog is the exception |
@@ -187,8 +187,11 @@ States exposed to the UI:
 
 ### 4.2 Unexpected exit while running
 
-1. If the app is suspended (asleep, or network path unsatisfied), queue the event and
-   handle it on resume (§6.3).
+1. If the app is suspended while asleep, queue the event and handle it on resume (§6.3).
+   If it is suspended because the network path is unsatisfied: with `autoRestart`,
+   `cut(networkLost)` at once, and the exit is handled (steps 3–5) when the network is
+   back; a cut or a dismiss meanwhile drops it. Without `autoRestart`,
+   `failed("ssh exited (code n) without network")` at once.
 2. If `autoRestart` is false → `failed("ssh exited (code n)")`.
 3. If the current fingerprint differs from the recorded one and `cutOn.networkChange`
    is true → `cut(networkChange)`.
@@ -365,9 +368,11 @@ suspends the supervisor (§6.3) and runs the auto connect retries (§6.4, §6.5)
 | screensaver started | `screensaver == true` |
 | user switched out | `userSwitch == true` |
 | fingerprint differs from the one recorded at `running` | `networkChange == true` |
+| ssh exits while there is no network (§4.2) | always, that tunnel only, with `autoRestart` (not a `cutOn` setting); relaunched when the network is back |
 
 "Active" = `starting`, `running`, `reconnecting`. A cut kills ssh, sets `cut(reason)`,
-and the user must restart manually (D11), unless the profile has `autoConnect` (§6.4). Cuts apply to all profiles, with or without
+and the user must restart manually (D11), unless the profile has `autoConnect` (§6.4) or
+the cut is `networkLost`. Cuts apply to all profiles, with or without
 `autoRestart`.
 
 There is no public API telling a normal sleep from a "standby"/hibernation; the sleep
@@ -376,7 +381,9 @@ duration (time between will-sleep and did-wake) is the criterion.
 ### 6.3 Suspension
 
 - Between will-sleep and did-wake, and while the network path is unsatisfied, the
-  supervisor is **suspended**: unexpected ssh exits are queued, not acted upon.
+  supervisor is **suspended**. Asleep, unexpected ssh exits are queued, not acted upon.
+  Without network, an exit is shown at once: `cut(networkLost)` with `autoRestart`
+  (relaunched when the network is back), `failed` without (§4.2).
 - On did-wake: apply the sleep rule first. If not cut, wait for a satisfied network
   path reported **after** the wake (max 30 s), apply the network-change rule, then
   process queued exits (§4.2). The path state from before the sleep is stale (Wi-Fi
@@ -626,8 +633,8 @@ default, choose the outcomes:
 | Setting | When | Title | Body |
 |---|---|---|---|
 | `connected` | an unattended attempt reaches Running | 🟢 `<profile> (<port>)` connected | Running via `<host>` |
-| `failed` | an unattended attempt ends in Failed, or a tunnel dies on its own and is not relaunched | 🔴 `<profile> (<port>)` failed | the reason |
-| `cut` | a tunnel is cut | 🟠 `<profile> (<port>)` cut | Cut: `<reason>` |
+| `failed` | an unattended attempt ends in Failed, or a tunnel dies on its own and is not relaunched (also without network) | 🔴 `<profile> (<port>)` failed | the reason |
+| `cut` | a tunnel is cut, including by a lost network | 🟠 `<profile> (<port>)` cut | Cut: `<reason>` |
 
 An attempt started by someone (menu, shortcut, Settings, command line) is attended: its
 outcome is not notified, since the user sees it. If that tunnel later dies on its own,

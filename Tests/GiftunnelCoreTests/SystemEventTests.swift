@@ -205,6 +205,31 @@ private final class EventHarness {
         #expect(!e.h.supervisor.isSuspended)
     }
 
+    @Test func exitWithoutNetworkIsCutThenRelaunchedWhenTheSameNetworkIsBack() {
+        let e = EventHarness()
+        e.runFrontdoor()
+        e.handler.handle(.networkPath(satisfied: false, primaryInterface: nil))
+        e.h.scheduler.advance(2)
+        #expect(e.h.supervisor.suspendCause == .noNetwork)
+        e.h.sshDies()
+        #expect(e.h.state() == .cut(reason: .networkLost))
+        e.handler.handle(.networkPath(satisfied: true, primaryInterface: "en0"))
+        e.h.scheduler.advance(2)
+        #expect(e.h.state() == .reconnecting(host: "gw"))
+        e.h.scheduler.advance(2)
+        #expect(e.h.launcher.launched.count == 2)
+    }
+
+    @Test func sleepSuspendsAsSleepEvenWithoutNetwork() {
+        let e = EventHarness()
+        e.runFrontdoor()
+        e.handler.handle(.willSleep)
+        #expect(e.h.supervisor.suspendCause == .sleep)
+        e.handler.handle(.networkPath(satisfied: false, primaryInterface: nil))
+        e.h.scheduler.advance(2)
+        #expect(e.h.supervisor.suspendCause == .sleep)
+    }
+
     @Test func noPathUpdateAfterWakeResumesAfter30s() {
         let e = EventHarness()
         e.runFrontdoor()

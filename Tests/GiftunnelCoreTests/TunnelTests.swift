@@ -607,12 +607,64 @@ final class Harness {
         #expect(h.launcher.launched.count == 2)
     }
 
+    @Test func exitWithoutNetworkIsACutRelaunchedWhenItIsBack() {
+        let h = Harness()
+        h.supervisor.start(Harness.frontdoor)
+        h.becomeReady()
+        h.supervisor.suspend(.noNetwork)
+        h.sshDies()
+        #expect(h.state() == .cut(reason: .networkLost))
+        h.scheduler.advance(60)
+        #expect(h.launcher.launched.count == 1)
+        h.supervisor.resume()
+        #expect(h.state() == .reconnecting(host: "gw"))
+        h.scheduler.advance(2)
+        #expect(h.launcher.launched.count == 2)
+    }
+
+    @Test func exitWithoutNetworkFailsAtOnceWithoutAutoRestart() {
+        let h = Harness()
+        h.supervisor.start(Harness.lab)
+        h.becomeReady(8081)
+        h.supervisor.suspend(.noNetwork)
+        h.launcher.last?.exit(255)
+        #expect(h.state(8081) == .failed(reason: "ssh exited (code 255) without network"))
+        h.supervisor.resume()
+        h.scheduler.advance(60)
+        #expect(h.state(8081) == .failed(reason: "ssh exited (code 255) without network"))
+    }
+
+    @Test func aCutByALostNetworkIsReplacedOrDismissedWithoutRelaunch() {
+        let h = Harness()
+        h.supervisor.start(Harness.frontdoor)
+        h.becomeReady()
+        h.supervisor.suspend(.noNetwork)
+        h.sshDies()
+        h.supervisor.cutAll(.userSwitch)
+        #expect(h.state() == .cut(reason: .userSwitch))
+        h.supervisor.resume()
+        h.scheduler.advance(60)
+        #expect(h.launcher.launched.count == 1)
+
+        let d = Harness()
+        d.supervisor.start(Harness.frontdoor)
+        d.becomeReady()
+        d.supervisor.suspend(.noNetwork)
+        d.sshDies()
+        d.supervisor.dismiss(port: 8080)
+        d.supervisor.resume()
+        d.scheduler.advance(60)
+        #expect(d.state() == .stopped)
+        #expect(d.launcher.launched.count == 1)
+    }
+
     @Test func cutReasonTexts() {
         #expect(CutReason.sleep(thresholdMinutes: 15).description == "sleep > 15 min")
         #expect(CutReason.sleep(thresholdMinutes: 0).description == "sleep")
         #expect(CutReason.screenLock.description == "screen locked")
         #expect(CutReason.screensaver.description == "screensaver")
         #expect(CutReason.userSwitch.description == "user switch")
+        #expect(CutReason.networkLost.description == "network lost")
         #expect(TunnelState.stopped.menuText == "Off")
         #expect(TunnelState.starting(host: "gw").menuText == "Connecting to gw…")
     }

@@ -17,7 +17,7 @@ struct HelpView: View {
                     row("🟢", "Running", "Click: stop · ⌥ click: ♻️ restart")
                     row("🟡", "Connecting or reconnecting", "Click: stop · ⌥ click: ♻️ restart")
                     row("⚪", "Off", "Click: start (stops the profile using the same port)")
-                    row("🟠", "Cut by the system (sleep, lock, user switch, network change)",
+                    row("🟠", "Cut by the system (sleep, lock, user switch, network change or lost)",
                         "Click: dismiss · ⌥ click: 💫 retry, or 💢 force start if another program uses the port")
                     row("🔴", "Failed (all hosts failed, port in use, restart loop)",
                         "Click: dismiss · ⌥ click: 💫 retry, or 💢 force start if another program uses the port")
