@@ -23,10 +23,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         guard config.notifications.enabled else { return }
         center.getNotificationSettings { settings in
             guard settings.authorizationStatus == .notDetermined else { return }
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, error in
+                let detail = error.map { " (\($0.localizedDescription))" } ?? ""
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        self.log.info(.system, "notifications: \(granted ? "allowed" : "not allowed")", from: .syst)
+                        self.log.info(.system, "notifications: \(granted ? "allowed" : "not allowed")\(detail)", from: .syst)
                     }
                 }
             }
