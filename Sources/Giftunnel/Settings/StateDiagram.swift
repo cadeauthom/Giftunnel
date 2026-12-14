@@ -83,6 +83,7 @@ struct StateDiagram: View {
         Edge(from: cut, to: connecting, label: "💫 retry", kind: .you, bend: -14, labelAt: 0.62),
         Edge(from: cut, to: connecting, label: "💢 force", kind: .you, bend: -38, labelAt: 0.3),
         Edge(from: cut, to: connecting, label: "⏻ reconnect", kind: .app, bend: 18, labelAt: 0.44),
+        Edge(from: cut, to: connecting, label: "↻ relaunch", kind: .app, bend: 44, labelAt: 0.62),
         Edge(from: running, to: cut, label: "system event", kind: .event, bend: -66),
         Edge(from: cut, to: stopped, label: "dismiss", kind: .you, bend: -45, dashed: true),
         Edge(from: running, to: stopped, label: "stop", kind: .you, bend: 120, dashed: true),
@@ -105,7 +106,7 @@ struct StateDiagram: View {
             ("💢 force", "⌥ click a 🟠 / 🔴 line while another program uses the port: it is asked to quit first"),
         ]),
         ("Giftunnel by itself", .app, [
-            ("↻ relaunch", "ssh died on its own and the profile has ↻ Auto restart"),
+            ("↻ relaunch", "ssh died on its own and the profile has ↻ Auto restart; after 🟠 network lost, once the network is back"),
             ("⏻ at launch", "When Giftunnel opens, after the network, unless you stopped it last time (Quit is not a stop)"),
             ("⏻ reconnect", "Once per reconnection (network back or changed, wake, unlock, back to this user) and every 10 min"),
         ]),
@@ -113,7 +114,7 @@ struct StateDiagram: View {
             ("connected", "The local port accepts connections"),
             ("gave up", "Every host failed, the port is in use, or ↻ relaunched more often than General allows (restart loop)"),
             ("ssh died (no ↻)", "ssh exited on its own, the profile has no ↻ Auto restart"),
-            ("system event", "One chosen in General › Cut the tunnels when: sleep, lock, screensaver, user switch, network change"),
+            ("system event", "One chosen in General › Cut the tunnels when: sleep, lock, screensaver, user switch, network change; and network lost: ssh died without network, with ↻"),
         ]),
     ]
 

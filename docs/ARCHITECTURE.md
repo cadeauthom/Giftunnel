@@ -22,7 +22,7 @@ from the app; the config file is JSON.
 | D8 | Candidates are tried in order; a candidate may have one network condition, `whenNetwork`: a **named network** of the `networks` table of `profiles.json`, either a **router** (gateway MAC of the default route, Wi-Fi or cable) or a **Wi-Fi** (its name, any router: `gatewayMac` `*`); not on that network → skipped | LAN (`gw`) vs public (`frontdoor`), set without network skills |
 | D9 | All candidates failed = **failure**, no retry (at start and at auto-restart) | Requirement |
 | D10 | `autoRestart`: relaunch when ssh dies on its own, until stopped or cut | Requirement |
-| D11 | `cutOn` is **global**; a cut **kills** the tunnel and disables relaunch; the user restarts manually | Requirement |
+| D11 | `cutOn` is **global**; a cut **kills** the tunnel and disables relaunch; the user restarts manually (except a cut by a lost network, §4.2) | Requirement |
 | D12 | Default `cutOn`: sleep > 15 min, user switch, network change. Not: screen lock, screensaver | Requirement |
 | D13 | Network change = the gateway MAC of the default route changed (identified ↔ not identified counts; Ethernet ↔ Wi-Fi on the same box does not) | Requirement |
 | D14 | Passwords/passphrases via an askpass GUI helper (or the terminal of the `giftunnel start` / `restart` waiting for the tunnel, §5.1), only for profiles with `interactive: true`; `interactive` is false by default and adds `BatchMode=yes`. Keys come from `ssh-agent` and `~/.ssh/config` (`IdentityFile`): no key field in Giftunnel | No terminal in a GUI app (except the one of a waiting `giftunnel start`, §5.1); most tunnels use keys, a password dialog is the exception |
@@ -31,7 +31,7 @@ from the app; the config file is JSON.
 | D17 | Launch at login (`SMAppService.mainApp`), toggle in Settings › General (applies at once, shows the system status, incl. waiting for approval in Login Items) AND the same toggle in the menu (checkmark, under Settings…; status read again when a menu opens). At every launch of the app (at login or by hand), only the profiles with `autoConnect` start (D32, §6.5); nothing else starts on its own | Requirement |
 | D18 | Config = JSON, edited mainly through the app | Native `Codable`, ordered arrays, no comment loss on rewrite |
 | D19 | Logs = own files, 2 at most (current + previous), each limited to `maxLines` lines; no age limit | `os_log` retention is not controllable; no third-party rotation library |
-| D20 | No notifications | Requirement |
+| D20 | macOS notifications, off by default, only for what happens without the user (§8.4) | Requirement |
 | D21 | English everywhere in the repo and the app | Requirement |
 | D22 | VS Code + Swift Package Manager + build script; no Xcode project, no asset catalog | `actool` is not in the Command Line Tools |
 | D23 | macOS 15+, no third-party dependency | macOS 15 needed for the Option-key alternate menu items (D29) |
@@ -187,8 +187,11 @@ States exposed to the UI:
 
 ### 4.2 Unexpected exit while running
 
-1. If the app is suspended (asleep, or network path unsatisfied), queue the event and
-   handle it on resume (§6.3).
+1. If the app is suspended while asleep, queue the event and handle it on resume (§6.3).
+   If it is suspended because the network path is unsatisfied: with `autoRestart`,
+   `cut(networkLost)` at once, and the exit is handled (steps 3–5) when the network is
+   back; a cut or a dismiss meanwhile drops it. Without `autoRestart`,
+   `failed("ssh exited (code n) without network")` at once.
 2. If `autoRestart` is false → `failed("ssh exited (code n)")`.
 3. If the current fingerprint differs from the recorded one and `cutOn.networkChange`
    is true → `cut(networkChange)`.
@@ -365,9 +368,11 @@ suspends the supervisor (§6.3) and runs the auto connect retries (§6.4, §6.5)
 | screensaver started | `screensaver == true` |
 | user switched out | `userSwitch == true` |
 | fingerprint differs from the one recorded at `running` | `networkChange == true` |
+| ssh exits while there is no network (§4.2) | always, that tunnel only, with `autoRestart` (not a `cutOn` setting); relaunched when the network is back |
 
 "Active" = `starting`, `running`, `reconnecting`. A cut kills ssh, sets `cut(reason)`,
-and the user must restart manually (D11), unless the profile has `autoConnect` (§6.4). Cuts apply to all profiles, with or without
+and the user must restart manually (D11), unless the profile has `autoConnect` (§6.4) or
+the cut is `networkLost`. Cuts apply to all profiles, with or without
 `autoRestart`.
 
 There is no public API telling a normal sleep from a "standby"/hibernation; the sleep
@@ -376,7 +381,9 @@ duration (time between will-sleep and did-wake) is the criterion.
 ### 6.3 Suspension
 
 - Between will-sleep and did-wake, and while the network path is unsatisfied, the
-  supervisor is **suspended**: unexpected ssh exits are queued, not acted upon.
+  supervisor is **suspended**. Asleep, unexpected ssh exits are queued, not acted upon.
+  Without network, an exit is shown at once: `cut(networkLost)` with `autoRestart`
+  (relaunched when the network is back), `failed` without (§4.2).
 - On did-wake: apply the sleep rule first. If not cut, wait for a satisfied network
   path reported **after** the wake (max 30 s), apply the network-change rule, then
   process queued exits (§4.2). The path state from before the sleep is stale (Wi-Fi
@@ -591,7 +598,7 @@ and Save, at the bottom, act on that file only.
 |---|---|
 | Profiles | list (ordered, drag to reorder; + new, − delete, duplicate (named `<name>-copy`, or the first free `<name>-copy-2`…); Import… picks a file, in `profiles/` first, and adds its profile, asking for another name only when its name is taken; Export… writes the selected profile as shown to `profiles/<name>.json`, asking before replacing, §9); editor: name (prefilled with the first host, must be unique; only letters, digits, `.`, `_`, `-`, not starting with `-`, at most 24 characters: a longer one is typed as is and reported until shortened), port (default 8080, 1024–65535), ↻ Auto restart, ⏻ Auto connect (only with Auto restart and without Interactive), Interactive, candidates (ordered; ssh config menu before the host: `~/.ssh/config` (standard) or Choose a file… (`configFile`, §5); host picker from the file's aliases then `~/.ssh/config`'s, a host of the latter also sets the config back to `~/.ssh/config`; "Only on" menu: Any network (`globe`) · the named networks (`wifi.router` for a router, `wifi` for a Wi-Fi), "(current)" on those matching now · Name the current router… (when not named yet; its MAC is read, never typed) · Wi-Fi, any router › current Wi-Fi, Wi-Fi known by macOS, Type a Wi-Fi name…; the last two create the network in a sheet: name (proposed, §7) and, for a Wi-Fi, its name; `connectTimeoutSeconds`). Wi-Fi proposals need Location access; without it, a typed name only, with a hint |
 | Networks | the named networks (`networks` of `profiles.json`), symbol `wifi.router` (router) or `wifi` (Wi-Fi, any router), with the candidates using each; the one matching now is marked "current" with its link (via Wi-Fi, via the interface's name). Rename (every candidate follows; for the current router seen over Wi-Fi, the Wi-Fi name is proposed). Router: its MAC, Use current router (replaces its MAC). Wi-Fi: its name, flagged when no longer known by macOS (never removed). Forget: removes the network, after a confirmation listing the candidates using it; they are kept with its name, invalid (Save refused) until given another "Only on" in Profiles. Buttons Name the current router… and Add a Wi-Fi… (same sheet as the Profiles tab; the Wi-Fi name is typed or picked in Known: the current Wi-Fi and those known by macOS, not named yet). Never changes macOS settings. Saved with the Profiles tab (`profiles.json`) |
-| General | launch at login (toggle, applies at once, same as the menu item; "Open Login Items" when macOS waits for approval); cuts (`cutOn` toggles, sleep threshold or never); SSH (path + detected version, connect timeout, ServerAlive interval/count, stop grace); Auto restart (delay, restart guard); Logs (folder: click shows it in the Finder, Choose… picks another, Default; `maxLines`; Open giftunnel.log) ; Start all ⏻ / Stop all ⏻ shortcut: shown as ⌃⌥⌘G (none by default; ⌃⌥⌘G suggested), Record… opens a sheet: press the keys (at least one of ⌃ ⌥ ⌘; a macOS shortcut never reaches the sheet: macOS acts, the sheet stays empty), press them again to test ("received by Giftunnel", nothing is started or stopped; if another app reacts instead, it holds the same keys), OK; Clear removes it; saved with config.json, active once saved; Command line: the `giftunnel` link (Install, Replace, Remove) and the completion lines (§12). Number fields (here, and port and connect timeout in Profiles) stay within the limits of CONFIG.md: a value over the maximum becomes the maximum as it is typed, one under the minimum becomes the minimum when the field is left (or Return) |
+| General | launch at login (toggle, applies at once, same as the menu item; "Open Login Items" when macOS waits for approval); cuts (`cutOn` toggles, sleep threshold or never); Notifications (main toggle, then connected, failed, cut; §8.4); SSH (path + detected version, connect timeout, ServerAlive interval/count, stop grace); Auto restart (delay, restart guard); Logs (folder: click shows it in the Finder, Choose… picks another, Default; `maxLines`; Open giftunnel.log) ; Start all ⏻ / Stop all ⏻ shortcut: shown as ⌃⌥⌘G (none by default; ⌃⌥⌘G suggested), Record… opens a sheet: press the keys (at least one of ⌃ ⌥ ⌘; a macOS shortcut never reaches the sheet: macOS acts, the sheet stays empty), press them again to test ("received by Giftunnel", nothing is started or stopped; if another app reacts instead, it holds the same keys), OK; Clear removes it; saved with config.json, active once saved; Command line: the `giftunnel` link (Install, Replace, Remove) and the completion lines (§12). Number fields (here, and port and connect timeout in Profiles) stay within the limits of CONFIG.md: a value over the maximum becomes the maximum as it is typed, one under the minimum becomes the minimum when the field is left (or Return) |
 | Help | menu bar icons, line dots and symbols, shortcuts, Start all ⏻, and the life-cycle diagram (states and transitions, §4) with its table on the right (actions, automation, events; hovering a key or a row highlights its arrows and boxes). The window is larger on this tab and grows around its centre, so the tab bar does not move |
 | About | app icon, name, version, and where the name comes from: "Giftunnel" written once with braces by importance: gift (above), G + if + tunnel ("Graphical interface tunnel"), then gif and tun; a line for each, in the green of the app icon. Its tab icon is the menu bar icon |
 
@@ -615,6 +622,27 @@ Fields only accept characters of their format (digits for numbers, no whitespace
 host). Invalid values are shown inline and not
 saved. Changing a running profile applies at its
 next start, except `autoRestart` which applies immediately.
+
+### 8.4 Notifications
+
+Off by default (`notifications.enabled`, Settings › General). On, macOS notifications tell
+what happens to a tunnel **without the user**: a ↻ relaunch, a ⏻ auto connect (launch,
+login, reconnection, alert retry), a system event (`cutOn`). Three sub settings, on by
+default, choose the outcomes:
+
+| Setting | When | Title | Body |
+|---|---|---|---|
+| `connected` | an unattended attempt reaches Running | 🟢 `<profile> (<port>)` connected | Running via `<host>` |
+| `failed` | an unattended attempt ends in Failed, or a tunnel dies on its own and is not relaunched (also without network) | 🔴 `<profile> (<port>)` failed | the reason |
+| `cut` | a tunnel is cut, including by a lost network | 🟠 `<profile> (<port>)` cut | Cut: `<reason>` |
+
+An attempt started by someone (menu, shortcut, Settings, command line) is attended: its
+outcome is not notified, since the user sees it. If that tunnel later dies on its own,
+what follows is unattended again. A click on a notification does nothing special.
+
+macOS asks for the permission once, when notifications are saved on (or at launch if
+they are on). Refused, nothing is shown and a warning is logged once per launch; the
+permission is changed in System Settings › Notifications › Giftunnel.
 
 ## 9. Files
 
@@ -812,7 +840,6 @@ bad usage; 3 the app cannot be reached. `status` and `wait` (by the tunnel state
 
 ## 13. Out of scope
 
-- Notifications.
 - `Include` support in `~/.ssh/config`.
 - Universal (arm64 + x86_64) binary, Developer ID signing, notarization.
 - Linux / Windows.
@@ -824,7 +851,9 @@ bad usage; 3 the app cannot be reached. `status` and `wait` (by the tunnel state
   CoreWLAN (Wi-Fi name), CoreLocation (Location access for the Wi-Fi name), Observation
   (`@Observable` models of the app), Carbon (the
   global shortcut: `RegisterEventHotKey`, `CopySymbolicHotKeys`; the keyboard layout's
-  characters of the ⌘1…⌘9 menu keys, `UCKeyTranslate`; no permission), Darwin.
+  characters of the ⌘1…⌘9 menu keys, `UCKeyTranslate`; no permission), UserNotifications
+  (§8.4), Darwin.
+- **Notifications**: asked only when `notifications.enabled` is on (§8.4).
 - **Location access**: asked only for the Wi-Fi name (macOS hides it without it): when
   a Wi-Fi network (`gatewayMac` `*`) exists, when the editor offers Wi-Fi names or
   proposes a name from the Wi-Fi, or for `giftunnel networks`. Refused → candidates on

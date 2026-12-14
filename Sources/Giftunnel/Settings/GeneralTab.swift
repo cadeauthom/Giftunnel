@@ -64,6 +64,21 @@ struct GeneralTab: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
 
+            Section {
+                Toggle("Show notifications", isOn: $draft.config.notifications.enabled)
+                Group {
+                    Toggle("🟢 A tunnel connects", isOn: $draft.config.notifications.connected)
+                    Toggle("🔴 A tunnel fails", isOn: $draft.config.notifications.failed)
+                    Toggle("🟠 A tunnel is cut", isOn: $draft.config.notifications.cut)
+                }
+                .disabled(!draft.config.notifications.enabled)
+            } header: {
+                Text("Notifications")
+            } footer: {
+                Text("Only for what happens without you: ↻ relaunch, ⏻ auto connect, system events. Not for what you start or stop yourself. macOS asks for the permission once they are saved on.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+
             Section("SSH") {
                 LabeledContent("ssh path") {
                     VStack(alignment: .trailing, spacing: 3) {

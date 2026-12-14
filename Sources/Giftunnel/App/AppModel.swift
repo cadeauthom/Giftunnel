@@ -20,6 +20,7 @@ final class AppModel {
     let globalShortcut = GlobalShortcut()
     private let events: SystemEventHandler
     private let monitor: SystemEventMonitor
+    private let notifier: Notifier
     private var started = false
     /// Socket of the `giftunnel` command line.
     var control: ControlServer?
@@ -63,8 +64,14 @@ final class AppModel {
         let events = self.events
         events.startPeriodicRetry()
         monitor = SystemEventMonitor { events.handle($0) }
+        let notifier = Notifier(log: log)
+        self.notifier = notifier
         supervisor.onChange = { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
+        }
+        let configStoreRef = configStore
+        supervisor.onTransition = { transition in
+            MainActor.assumeIsolated { notifier.post(transition, settings: configStoreRef.config.notifications) }
         }
 
         logStartup(outcomes: outcomes)
@@ -112,6 +119,7 @@ final class AppModel {
         }
         activateShortcut()
         requestLocationIfNeeded(configStore.config)
+        notifier.requestIfNeeded(configStore.config)
         autoConnectAtLaunch()
         // Launch at login can change in System Settings: read it again when the menu bar
         // menu opens (the one with the Launch at login item; not yet built: read too),
@@ -509,6 +517,7 @@ final class AppModel {
         supervisor.updateConfig(config)
         autoConnect.prune(config)
         requestLocationIfNeeded(config)
+        notifier.requestIfNeeded(config)
         if !settings.recorder.isOpen { activateShortcut() }
         log.updateLimit(maxLines: config.logs.maxLines)
         moveLog(to: config.logs.directory)

@@ -36,7 +36,7 @@ func rejectUnknownKeys<K: CodingKey & CaseIterable>(
 
 extension Config: Codable {
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case version, defaults, logs, cutOn, toggleAutoConnectShortcut, profiles, networks
+        case version, defaults, logs, cutOn, notifications, toggleAutoConnectShortcut, profiles, networks
     }
 
     public init(from decoder: Decoder) throws {
@@ -49,6 +49,7 @@ extension Config: Codable {
         defaults = try c.decodeIfPresent(Defaults.self, forKey: .defaults) ?? Defaults()
         logs = try c.decodeIfPresent(Logs.self, forKey: .logs) ?? Logs()
         cutOn = try c.decodeIfPresent(CutOn.self, forKey: .cutOn) ?? CutOn()
+        notifications = try c.decodeIfPresent(Notifications.self, forKey: .notifications) ?? Notifications()
         toggleAutoConnectShortcut = try c.decodeIfPresent(String.self, forKey: .toggleAutoConnectShortcut)
         profiles = try c.decodeIfPresent([Profile].self, forKey: .profiles) ?? []
         networks = try c.decodeIfPresent([String: Network].self, forKey: .networks) ?? [:]
@@ -60,6 +61,7 @@ extension Config: Codable {
         if defaults != Defaults() { try c.encode(defaults, forKey: .defaults) }
         if logs != Logs() { try c.encode(logs, forKey: .logs) }
         if cutOn != CutOn() { try c.encode(cutOn, forKey: .cutOn) }
+        if notifications != Notifications() { try c.encode(notifications, forKey: .notifications) }
         try c.encodeIfPresent(toggleAutoConnectShortcut, forKey: .toggleAutoConnectShortcut)
         try c.encode(profiles, forKey: .profiles)
         if !networks.isEmpty { try c.encode(networks, forKey: .networks) }
@@ -165,6 +167,31 @@ extension Config.CutOn: Codable {
         try c.encode(screensaver, forKey: .screensaver, unlessEqualTo: d.screensaver)
         try c.encode(userSwitch, forKey: .userSwitch, unlessEqualTo: d.userSwitch)
         try c.encode(networkChange, forKey: .networkChange, unlessEqualTo: d.networkChange)
+    }
+}
+
+extension Config.Notifications: Codable {
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case enabled, connected, failed, cut
+    }
+
+    public init(from decoder: Decoder) throws {
+        try rejectUnknownKeys(decoder, allowed: CodingKeys.self)
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Config.Notifications()
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? d.enabled
+        connected = try c.decodeIfPresent(Bool.self, forKey: .connected) ?? d.connected
+        failed = try c.decodeIfPresent(Bool.self, forKey: .failed) ?? d.failed
+        cut = try c.decodeIfPresent(Bool.self, forKey: .cut) ?? d.cut
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        let d = Config.Notifications()
+        try c.encode(enabled, forKey: .enabled, unlessEqualTo: d.enabled)
+        try c.encode(connected, forKey: .connected, unlessEqualTo: d.connected)
+        try c.encode(failed, forKey: .failed, unlessEqualTo: d.failed)
+        try c.encode(cut, forKey: .cut, unlessEqualTo: d.cut)
     }
 }
 

@@ -32,6 +32,10 @@ public enum GeneralSettings {
         ("cutOn.screensaver", .flag(\.cutOn.screensaver)),
         ("cutOn.userSwitch", .flag(\.cutOn.userSwitch)),
         ("cutOn.networkChange", .flag(\.cutOn.networkChange)),
+        ("notifications.enabled", .flag(\.notifications.enabled)),
+        ("notifications.connected", .flag(\.notifications.connected)),
+        ("notifications.failed", .flag(\.notifications.failed)),
+        ("notifications.cut", .flag(\.notifications.cut)),
         ("toggleAutoConnectShortcut", .shortcut),
     ]
 

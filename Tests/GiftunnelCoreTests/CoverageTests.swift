@@ -191,12 +191,13 @@ import Testing
     @Test func configSchema() throws {
         let root = try schema("config.schema.json")
         let props = root["properties"] as? [String: Any]
-        let general: Set<String> = ["version", "defaults", "logs", "cutOn", "toggleAutoConnectShortcut"]
+        let general: Set<String> = ["version", "defaults", "logs", "cutOn", "notifications", "toggleAutoConnectShortcut"]
         #expect(properties(root) == general.union(["$schema"]))
         #expect(general.isSubset(of: keys(Config.CodingKeys.self)))
         #expect(properties(props?["defaults"]) == keys(Config.Defaults.CodingKeys.self))
         #expect(properties(props?["logs"]) == keys(Config.Logs.CodingKeys.self))
         #expect(properties(props?["cutOn"]) == keys(Config.CutOn.CodingKeys.self))
+        #expect(properties(props?["notifications"]) == keys(Config.Notifications.CodingKeys.self))
     }
 
     @Test func profilesSchema() throws {
@@ -204,7 +205,7 @@ import Testing
         let defs = root["$defs"] as? [String: Any]
         let part: Set<String> = ["version", "profiles", "networks"]
         #expect(properties(root) == part.union(["$schema"]))
-        #expect(keys(Config.CodingKeys.self) == part.union(["defaults", "logs", "cutOn", "toggleAutoConnectShortcut"]))
+        #expect(keys(Config.CodingKeys.self) == part.union(["defaults", "logs", "cutOn", "notifications", "toggleAutoConnectShortcut"]))
         #expect(properties(defs?["profile"]) == keys(Config.Profile.CodingKeys.self))
         #expect(properties(defs?["candidate"]) == keys(Config.Candidate.CodingKeys.self))
         #expect(properties(defs?["network"]) == keys(Config.Network.CodingKeys.self))
@@ -511,6 +512,8 @@ import Testing
         case "cutOn.sleepLongerThanMinutes": return "never"
         case "cutOn.screenLock", "cutOn.screensaver": return "on"
         case "cutOn.userSwitch", "cutOn.networkChange": return "off"
+        case "notifications.enabled": return "on"
+        case "notifications.connected", "notifications.failed", "notifications.cut": return "off"
         case "logs.maxLines": return "300"
         default: return "7"
         }

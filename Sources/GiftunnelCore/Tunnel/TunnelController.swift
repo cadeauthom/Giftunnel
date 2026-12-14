@@ -5,6 +5,7 @@ import GiftunnelAskpassKit
 protocol TunnelContext: AnyObject {
     var config: Config { get }
     var isSuspended: Bool { get }
+    var suspendCause: SuspendCause? { get }
     var launcher: ProcessLauncher { get }
     var probe: PortProbe { get }
     var processes: ProcessTable { get }
@@ -14,7 +15,7 @@ protocol TunnelContext: AnyObject {
     var logger: LogSink { get }
     func makeCommand(profile: Config.Profile, candidate: Config.Candidate) throws -> SSHCommand
     func currentFingerprint() -> NetworkFingerprint
-    func controllerDidChange(_ controller: TunnelController)
+    func controllerDidChange(_ controller: TunnelController, from old: TunnelState)
     func controllerProcessesDidExit(_ controller: TunnelController)
 }
 
@@ -37,11 +38,16 @@ final class TunnelController {
     private unowned let context: TunnelContext
 
     private(set) var state: TunnelState = .stopped {
-        didSet { if state != oldValue { context.controllerDidChange(self) } }
+        didSet { if state != oldValue { context.controllerDidChange(self, from: oldValue) } }
     }
 
     /// Profile currently (or last) handled on this port.
     private(set) var profile: Config.Profile?
+
+    /// The current attempt was asked by someone (menu, command line, window, shortcut),
+    /// who sees its outcome: false for an auto connect start, a relaunch after an
+    /// unexpected exit and a cut (notifications, §8.4).
+    private(set) var attended = false
 
     /// ssh of the current attempt (starting, reconnecting or running).
     private var process: TunnelProcess?
@@ -117,6 +123,7 @@ final class TunnelController {
             log(.info, "stop: \(profile.name) starts on this port")
         }
         self.profile = profile
+        attended = !request.isAutomatic
         log(.info, request.logText, from: origin ?? (request.isAutomatic ? .auto : nil))
         endActivity()
         relaunchDates = []
@@ -143,17 +150,20 @@ final class TunnelController {
         switch state {
         case .failed, .cut:
             log(.info, "alert dismissed", from: origin)
+            queuedExit = nil  // a tunnel cut by a lost network is no longer relaunched
             state = .stopped
         default:
             break
         }
     }
 
-    /// Kills an active tunnel because of a system event; no relaunch (D11).
+    /// Kills an active tunnel because of a system event; no relaunch (D11). Also
+    /// replaces a cut by a lost network that waits for it (§6.3): no relaunch then.
     func cut(_ reason: CutReason) {
-        guard state.isActive else { return }
+        guard state.isActive || queuedExit != nil else { return }
         log(.info, "cut: \(reason)", from: .auto)
         endActivity()
+        attended = false
         state = .cut(reason: reason)
     }
 
@@ -371,10 +381,13 @@ final class TunnelController {
             tryCandidates(from: candidateIndex + 1, relaunch: isRelaunch)
         case .running:
             log(.warn, "ssh exited (code \(code))")
-            if context.isSuspended {
+            switch context.suspendCause {
+            case .noNetwork:
+                networkLost(code: code)
+            case .sleep:
                 queuedExit = code
                 log(.info, "exit queued until resume", from: .auto)
-            } else {
+            case nil:
                 handleUnexpectedExit(code: code)
             }
         case .stopped, .failed, .cut:
@@ -383,8 +396,23 @@ final class TunnelController {
         if !hasProcesses { context.controllerProcessesDidExit(self) }
     }
 
+    /// ssh died while there is no network (§6.3): with `autoRestart`, a cut relaunched
+    /// when the network is back (the exit is handled then); else a failure at once.
+    private func networkLost(code: Int32) {
+        attended = false
+        guard profile?.autoRestart == true else {
+            fail("ssh exited (code \(code)) without network")
+            return
+        }
+        queuedExit = code
+        log(.info, "cut: \(CutReason.networkLost), relaunch when the network is back", from: .auto)
+        state = .cut(reason: .networkLost)
+    }
+
     private func handleUnexpectedExit(code: Int32) {
         guard let profile else { return }
+        // ssh died on its own: what follows (failure, cut, relaunch) happens unattended.
+        attended = false
         guard profile.autoRestart else {
             fail("ssh exited (code \(code))")
             return

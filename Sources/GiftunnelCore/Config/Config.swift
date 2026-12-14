@@ -12,6 +12,7 @@ public struct Config: Equatable, Sendable {
     public var defaults: Defaults
     public var logs: Logs
     public var cutOn: CutOn
+    public var notifications: Notifications
     /// Global shortcut of Start all ⏻ / Stop all ⏻ (D36), `Shortcut` format; nil = none.
     public var toggleAutoConnectShortcut: String?
     public var profiles: [Profile]
@@ -23,6 +24,7 @@ public struct Config: Equatable, Sendable {
         defaults: Defaults = Defaults(),
         logs: Logs = Logs(),
         cutOn: CutOn = CutOn(),
+        notifications: Notifications = Notifications(),
         toggleAutoConnectShortcut: String? = nil,
         profiles: [Profile] = [],
         networks: [String: Network] = [:]
@@ -31,6 +33,7 @@ public struct Config: Equatable, Sendable {
         self.defaults = defaults
         self.logs = logs
         self.cutOn = cutOn
+        self.notifications = notifications
         self.toggleAutoConnectShortcut = toggleAutoConnectShortcut
         self.profiles = profiles
         self.networks = networks
@@ -41,6 +44,7 @@ public struct Config: Equatable, Sendable {
         defaults = other.defaults
         logs = other.logs
         cutOn = other.cutOn
+        notifications = other.notifications
         toggleAutoConnectShortcut = other.toggleAutoConnectShortcut
     }
 
@@ -53,7 +57,7 @@ public struct Config: Equatable, Sendable {
     /// Whether the general parts (config.json) differ.
     func generalPartDiffers(from other: Config) -> Bool {
         defaults != other.defaults || logs != other.logs || cutOn != other.cutOn
-            || toggleAutoConnectShortcut != other.toggleAutoConnectShortcut
+            || notifications != other.notifications || toggleAutoConnectShortcut != other.toggleAutoConnectShortcut
     }
 
     public struct Defaults: Equatable, Sendable {
@@ -121,6 +125,25 @@ public struct Config: Equatable, Sendable {
             self.screensaver = screensaver
             self.userSwitch = userSwitch
             self.networkChange = networkChange
+        }
+    }
+
+    /// macOS notifications (§8.4): only for what happens without the user (auto restart,
+    /// auto connect, system events); `enabled` turns them all off.
+    public struct Notifications: Equatable, Sendable {
+        public var enabled: Bool
+        /// A tunnel is running (after a relaunch or an auto connect start).
+        public var connected: Bool
+        /// A tunnel failed (🔴).
+        public var failed: Bool
+        /// A tunnel was cut by a system event (🟠).
+        public var cut: Bool
+
+        public init(enabled: Bool = false, connected: Bool = true, failed: Bool = true, cut: Bool = true) {
+            self.enabled = enabled
+            self.connected = connected
+            self.failed = failed
+            self.cut = cut
         }
     }
 

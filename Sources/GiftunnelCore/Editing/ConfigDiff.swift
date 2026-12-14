@@ -38,7 +38,8 @@ public enum ConfigDiff {
         }
         for (section, a, b) in [("defaults", fields(original.defaults), fields(draft.defaults)),
                                 ("logs", fields(original.logs), fields(draft.logs)),
-                                ("cutOn", fields(original.cutOn), fields(draft.cutOn))] {
+                                ("cutOn", fields(original.cutOn), fields(draft.cutOn)),
+                                ("notifications", fields(original.notifications), fields(draft.notifications))] {
             for (i, field) in b.enumerated() where a[i].value != field.value {
                 lines.append("~ \(section).\(field.key): \(a[i].value) → \(field.value)")
             }

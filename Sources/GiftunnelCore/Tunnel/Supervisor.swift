@@ -56,7 +56,9 @@ public final class Supervisor {
     private let deps: Dependencies
     let selector: CandidateSelector
     public private(set) var config: Config
-    public private(set) var isSuspended = false
+    /// Why the supervisor is suspended (§6.3), nil when it is not.
+    public private(set) var suspendCause: SuspendCause?
+    public var isSuspended: Bool { suspendCause != nil }
     /// Primary interface of the network path (from `NWPathMonitor`), `nil` if none.
     public private(set) var primaryInterface: String?
 
@@ -67,6 +69,8 @@ public final class Supervisor {
 
     /// Called with the port whose state changed.
     public var onChange: ((Int) -> Void)?
+    /// Called with each change of state of a profile's tunnel (notifications, §8.4).
+    public var onTransition: ((TunnelTransition) -> Void)?
 
     public init(config: Config, dependencies: Dependencies) {
         self.config = config
@@ -277,15 +281,16 @@ public final class Supervisor {
         return cut
     }
 
-    /// Unexpected ssh exits are queued instead of handled (asleep, no network).
-    func suspend() {
-        isSuspended = true
+    /// Unexpected ssh exits are queued instead of handled (asleep), or end in a cut or a
+    /// failure at once (no network).
+    func suspend(_ cause: SuspendCause = .sleep) {
+        suspendCause = cause
     }
 
     /// Ends the suspension and handles the queued exits (§4.2).
     public func resume() {
         guard isSuspended else { return }
-        isSuspended = false
+        suspendCause = nil
         controllers.values.sorted { $0.port < $1.port }.forEach { $0.resume() }
     }
 
@@ -316,7 +321,11 @@ extension Supervisor: TunnelContext {
         )
     }
 
-    func controllerDidChange(_ controller: TunnelController) {
+    func controllerDidChange(_ controller: TunnelController, from old: TunnelState) {
+        if let profile = controller.profile {
+            onTransition?(TunnelTransition(profile: profile.name, port: controller.port, from: old,
+                                           to: controller.state, attended: controller.attended))
+        }
         onChange?(controller.port)
     }
 
@@ -326,4 +335,10 @@ extension Supervisor: TunnelContext {
         whenAllExited = []
         callbacks.forEach { $0() }
     }
+}
+
+/// Why the supervisor is suspended (§6.3).
+public enum SuspendCause: Equatable, Sendable {
+    case sleep
+    case noNetwork
 }
