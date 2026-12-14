@@ -2,7 +2,7 @@ import Foundation
 
 /// The two config files (ARCHITECTURE §9, D34): general settings and profiles.
 public enum ConfigFile: String, CaseIterable, Codable, Sendable {
-    /// `config.json`: `defaults`, `logs`, `cutOn`.
+    /// `config.json`: `defaults`, `logs`, `cutOn`, `notifications`.
     case general
     /// `profiles.json`: `profiles`.
     case profiles
@@ -27,7 +27,7 @@ public enum ConfigFile: String, CaseIterable, Codable, Sendable {
     var foreignKeys: [String] {
         switch self {
         case .general: return ["profiles", "networks"]
-        case .profiles: return ["defaults", "logs", "cutOn", "toggleAutoConnectShortcut"]
+        case .profiles: return ["defaults", "logs", "cutOn", "notifications", "toggleAutoConnectShortcut"]
         }
     }
 

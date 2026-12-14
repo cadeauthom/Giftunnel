@@ -75,7 +75,7 @@ extension ControlOutput {
               elif (( CURRENT == 4 )); then
                 case $words[3] in
                   cutOn.sleepLongerThanMinutes) compadd never ;;
-                  cutOn.*) compadd on off ;;
+                  cutOn.*|notifications.*) compadd on off ;;
                   toggleAutoConnectShortcut) compadd none ;;
                   logs.directory|defaults.sshPath) _files ;;
                 esac
@@ -172,7 +172,7 @@ extension ControlOutput {
               elif [ "$n" -eq 3 ]; then
                 case $sub in
                   cutOn.sleepLongerThanMinutes) _giftunnel_words never ;;
-                  cutOn.*) _giftunnel_words on off ;;
+                  cutOn.*|notifications.*) _giftunnel_words on off ;;
                   toggleAutoConnectShortcut) _giftunnel_words none ;;
                   logs.directory|defaults.sshPath) _giftunnel_files ;;
                 esac

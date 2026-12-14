@@ -22,5 +22,11 @@
     "userSwitch": true,
     "networkChange": true
   },
+  "notifications": {
+    "enabled": false,
+    "connected": true,
+    "failed": true,
+    "cut": true
+  },
   "toggleAutoConnectShortcut": null
 }

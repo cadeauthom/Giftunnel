@@ -4,7 +4,7 @@ Two files in `~/.config/giftunnel/` (created with defaults on first launch, D34)
 
 | File | Content | Schema | Examples |
 |---|---|---|---|
-| `config.json` | general settings: `defaults`, `logs`, `cutOn`, `toggleAutoConnectShortcut` | `docs/config.schema.json` | `docs/examples/config.json` |
+| `config.json` | general settings: `defaults`, `logs`, `cutOn`, `notifications`, `toggleAutoConnectShortcut` | `docs/config.schema.json` | `docs/examples/config.json` |
 | `profiles.json` | `profiles`, `networks` | `docs/profiles.schema.json` | `docs/examples/profiles-*.json` |
 
 The app keeps both readable by their owner only: files `0600`, folder `0700` (looser
@@ -18,7 +18,7 @@ editors; a file the app creates has it:
 
 A key of the other file is rejected
 (`profiles` / `networks` in `config.json`, `defaults` / `logs` / `cutOn` /
-`toggleAutoConnectShortcut` in `profiles.json`) with a message naming the right file.
+`notifications` / `toggleAutoConnectShortcut` in `profiles.json`) with a message naming the right file.
 Each file is validated on its own: a problem in one file does not affect the other.
 
 The app is the main editor (Settings window: Profiles and Networks tabs for `profiles.json`,
@@ -68,6 +68,7 @@ in `networks`; `"whenSsid": "S"` becomes `"whenNetwork": "<name>"` with `{
 | `defaults` | `config.json` | object | see below | Global SSH and relaunch settings. |
 | `logs` | `config.json` | object | see below | Log folder and retention. |
 | `cutOn` | `config.json` | object | see below | Global system events that cut tunnels. |
+| `notifications` | `config.json` | object | see below | macOS notifications about tunnels. |
 | `toggleAutoConnectShortcut` | `config.json` | string or `null` | `null` (none) | Global keyboard shortcut of "Start all ⏻ / Stop all ⏻" (every profile with `autoConnect`), e.g. `"ctrl+opt+cmd+g"`: modifiers among `ctrl`, `opt`, `shift`, `cmd` (at least one of `ctrl`, `opt`, `cmd`), then one key: `a`–`z`, `0`–`9`, `f1`–`f12`, `space`; lowercase, joined by `+`, in that order. Set from Settings › General (Record…). A shortcut of macOS (screenshots, Spotlight…, Keyboard settings) cannot be recorded (macOS acts on it first); written here by hand, it is not activated (see Validation). |
 | `profiles` | `profiles.json` | array | `[]` | Ordered list of profiles. Order matters (menu order). |
 | `networks` | `profiles.json` | object | `{}` | Named networks used by the candidates' `whenNetwork`: name → network (below). Written only when not empty. |
@@ -123,6 +124,18 @@ unless its profile has `autoConnect`.
 | `screensaver` | boolean | `false` | Cut when the screensaver starts. |
 | `userSwitch` | boolean | `true` | Cut when switching to another macOS user. |
 | `networkChange` | boolean | `true` | Cut when the primary interface or its IPv4 address changes. |
+
+## `notifications`
+
+macOS notifications for what happens to a tunnel without the user: a relaunch, an auto
+connect, a cut (ARCHITECTURE §8.4). Not for the outcome of what the user starts or stops.
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | boolean | `false` | Show notifications. macOS asks for the permission when it is saved on. |
+| `connected` | boolean | `true` | A tunnel connects (🟢). |
+| `failed` | boolean | `true` | A tunnel fails (🔴). |
+| `cut` | boolean | `true` | A tunnel is cut (🟠). |
 
 ## `profiles[]`
 

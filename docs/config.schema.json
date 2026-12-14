@@ -122,6 +122,29 @@
           "default": true
         }
       }
+    },
+    "notifications": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "macOS notifications, only for what happens without the user (relaunch, auto connect, system events); enabled turns them all off.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "connected": {
+          "type": "boolean",
+          "default": true
+        },
+        "failed": {
+          "type": "boolean",
+          "default": true
+        },
+        "cut": {
+          "type": "boolean",
+          "default": true
+        }
+      }
     }
   }
 }

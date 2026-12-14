@@ -14,7 +14,7 @@ protocol TunnelContext: AnyObject {
     var logger: LogSink { get }
     func makeCommand(profile: Config.Profile, candidate: Config.Candidate) throws -> SSHCommand
     func currentFingerprint() -> NetworkFingerprint
-    func controllerDidChange(_ controller: TunnelController)
+    func controllerDidChange(_ controller: TunnelController, from old: TunnelState)
     func controllerProcessesDidExit(_ controller: TunnelController)
 }
 
@@ -37,11 +37,16 @@ final class TunnelController {
     private unowned let context: TunnelContext
 
     private(set) var state: TunnelState = .stopped {
-        didSet { if state != oldValue { context.controllerDidChange(self) } }
+        didSet { if state != oldValue { context.controllerDidChange(self, from: oldValue) } }
     }
 
     /// Profile currently (or last) handled on this port.
     private(set) var profile: Config.Profile?
+
+    /// The current attempt was asked by someone (menu, command line, window, shortcut),
+    /// who sees its outcome: false for an auto connect start, a relaunch after an
+    /// unexpected exit and a cut (notifications, §8.4).
+    private(set) var attended = false
 
     /// ssh of the current attempt (starting, reconnecting or running).
     private var process: TunnelProcess?
@@ -117,6 +122,7 @@ final class TunnelController {
             log(.info, "stop: \(profile.name) starts on this port")
         }
         self.profile = profile
+        attended = !request.isAutomatic
         log(.info, request.logText, from: origin ?? (request.isAutomatic ? .auto : nil))
         endActivity()
         relaunchDates = []
@@ -154,6 +160,7 @@ final class TunnelController {
         guard state.isActive else { return }
         log(.info, "cut: \(reason)", from: .auto)
         endActivity()
+        attended = false
         state = .cut(reason: reason)
     }
 
@@ -385,6 +392,8 @@ final class TunnelController {
 
     private func handleUnexpectedExit(code: Int32) {
         guard let profile else { return }
+        // ssh died on its own: what follows (failure, cut, relaunch) happens unattended.
+        attended = false
         guard profile.autoRestart else {
             fail("ssh exited (code \(code))")
             return

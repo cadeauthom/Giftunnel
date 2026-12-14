@@ -67,6 +67,8 @@ public final class Supervisor {
 
     /// Called with the port whose state changed.
     public var onChange: ((Int) -> Void)?
+    /// Called with each change of state of a profile's tunnel (notifications, §8.4).
+    public var onTransition: ((TunnelTransition) -> Void)?
 
     public init(config: Config, dependencies: Dependencies) {
         self.config = config
@@ -316,7 +318,11 @@ extension Supervisor: TunnelContext {
         )
     }
 
-    func controllerDidChange(_ controller: TunnelController) {
+    func controllerDidChange(_ controller: TunnelController, from old: TunnelState) {
+        if let profile = controller.profile {
+            onTransition?(TunnelTransition(profile: profile.name, port: controller.port, from: old,
+                                           to: controller.state, attended: controller.attended))
+        }
         onChange?(controller.port)
     }
 
