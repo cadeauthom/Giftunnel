@@ -771,7 +771,7 @@ answer, a start-like command with a terminal may get prompt lines and reply to e
 | `completion zsh` | zsh completion script, for `eval "$(giftunnel completion zsh)"` in a file zsh reads at startup (`~/.zshrc` or a file it sources), after `compinit`; every new shell loads the installed version |
 | `completion bash` | the same for bash (3.2, the one of macOS, or later): `eval "$(giftunnel completion bash)"` in `~/.bash_profile` |
 | `help` [`<command>`] | usage of every command, or of one (also `giftunnel <command> --help`). The commands are described once (`CommandTable`): options checked, usage lines of the errors, help, command lists of the completions |
-| `--version` | `giftunnel <version>`: the app's version, written into the bundle by the Makefile from git: `X.Y` on a clean tag `vX.Y`, else `<commit date> <time> <short hash>` (+ ` dirty`); `GiftunnelVersion` in Info.plist (CFBundleShortVersionString: the last tag, `0.2` before the first one; CFBundleVersion: commit `YYYYMMDD.HHMM`) |
+| `--version` | `giftunnel <version>`: the app's version, written into the bundle by the Makefile from git: `X.Y` on a clean tag `vX.Y`, else `<last tag> <branch> <commit date> <time> <short hash>` (+ ` dirty`); `GiftunnelVersion` in Info.plist (CFBundleShortVersionString: the last tag, `0.2` before the first one; CFBundleVersion: commit `YYYYMMDD.HHMM`) |
 
 Start-like commands wait for the outcome (running, failed) up to 30 s; `--no-wait`
 returns at once. The waits (these and `wait`, `ControlWaits` in the core) are answered

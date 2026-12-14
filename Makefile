@@ -37,18 +37,20 @@ ASKPASS_DEPS    := $(PACKAGE) $(KIT_SOURCES) $(ASKPASS_SOURCES) config.mk
 # ------------------------------------------------------------------------------- Version
 
 # Written into the bundle's Info.plist (the source keeps the fallback, 0.2):
-# GiftunnelVersion: on a tag vX.Y of a clean tree "X.Y", else the commit's date and time
-# (local) and short hash, " dirty" with uncommitted changes. macOS wants numbers in
+# GiftunnelVersion: on a tag vX.Y of a clean tree "X.Y", else the last tag, the branch,
+# the commit's date and time (local) and short hash, " dirty" with uncommitted changes
+# (e.g. "1.0 main 2026-12-14 17:45 673b288"; no tag or detached HEAD: left out). macOS wants numbers in
 # CFBundleShortVersionString (the last tag) and CFBundleVersion (commit YYYYMMDD.HHMM).
 GIT_HASH      := $(shell $(GIT) rev-parse --short HEAD 2>/dev/null)
 GIT_TAG       := $(shell $(GIT) describe --tags --exact-match --match 'v[0-9]*' HEAD 2>/dev/null)
 GIT_LAST_TAG  := $(shell $(GIT) describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null)
+GIT_BRANCH    := $(shell $(GIT) symbolic-ref --short -q HEAD 2>/dev/null)
 GIT_DIRTY     := $(if $(shell $(GIT) status --porcelain 2>/dev/null),yes)
 GIT_DATE      := $(shell $(GIT) log -1 --format=%cd --date=format-local:'%Y-%m-%d %H:%M' 2>/dev/null)
 BUILD_NUMBER  := $(shell $(GIT) log -1 --format=%cd --date=format-local:%Y%m%d.%H%M 2>/dev/null)
 SHORT_VERSION := $(GIT_LAST_TAG:v%=%)
 ON_CLEAN_TAG  := $(and $(GIT_TAG),$(if $(GIT_DIRTY),,yes))
-APP_VERSION   := $(if $(GIT_HASH),$(if $(ON_CLEAN_TAG),$(GIT_TAG:v%=%),$(GIT_DATE) $(GIT_HASH)$(if $(GIT_DIRTY), dirty)))
+APP_VERSION   := $(if $(GIT_HASH),$(if $(ON_CLEAN_TAG),$(GIT_TAG:v%=%),$(strip $(SHORT_VERSION) $(GIT_BRANCH) $(GIT_DATE) $(GIT_HASH))$(if $(GIT_DIRTY), dirty)))
 # Rewritten only when it changes: the bundles' Info.plist depend on it.
 VERSION_STAMP := build/.version
 VERSION_LINE  := $(SHORT_VERSION)|$(BUILD_NUMBER)|$(APP_VERSION)

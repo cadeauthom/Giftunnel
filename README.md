@@ -37,8 +37,8 @@ icon.
 
 Version (`giftunnel --version`, the log, Settings › About), written by the `Makefile` into
 the bundle from git: on a tag `vX.Y` with nothing uncommitted, `X.Y`; otherwise the
-commit's date, time and short hash, e.g. `2026-12-07 17:45 687d9e2`, with ` dirty` when
-there are uncommitted changes. Releases are tagged `vX.Y` (`v1.0`…).
+last tag, the branch, the commit's date, time and short hash, e.g.
+`1.0 main 2026-12-07 17:45 687d9e2`, with ` dirty` when there are uncommitted changes. Releases are tagged `vX.Y` (`v1.0`…).
 
 Options:
 
