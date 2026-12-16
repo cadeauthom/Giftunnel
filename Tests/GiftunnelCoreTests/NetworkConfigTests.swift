@@ -365,3 +365,67 @@ private let config = Config(profiles: [
         #expect(h.state() == .cut(reason: .networkChange))
     }
 }
+
+/// The Settings sheet adding a network (§8.3): a Wi-Fi by default, the current router
+/// when chosen, and the place already named the other way reported.
+@Suite struct NewNetworkTests {
+    private let onWiFi = NetworkNow(reading: CurrentReading(wifi: "box-wifi", gatewayMac: homeMac), link: NetworkNow.wifiLink)
+    private let onCable = NetworkNow(reading: CurrentReading(wifi: nil, gatewayMac: homeMac), link: "USB 10/100/1000 LAN")
+    private let empty = Config(networks: [:])
+
+    @Test func wifiByDefaultRouterByDefaultOnCable() {
+        let wifi = NewNetwork(ssid: "box-wifi", now: onWiFi, in: empty)
+        #expect(!wifi.byRouter && wifi.canMatchRouter)
+        #expect(wifi.name == "box-wifi")
+        #expect(wifi.network == .wifi("box-wifi"))
+        let cable = NewNetwork(ssid: "", now: onCable, in: empty)
+        #expect(cable.byRouter && cable.canMatchRouter)
+        #expect(cable.network == .router(homeMac))
+    }
+
+    @Test func routerOnlyForTheWiFiItIsReachedOver() {
+        var new = NewNetwork(ssid: "box-wifi", now: onWiFi, in: empty)
+        new.byRouter = true
+        #expect(new.network == .router(homeMac))
+        new.setSSID("elsewhere", in: empty)
+        #expect(!new.canMatchRouter)
+        #expect(new.network == .wifi("elsewhere"))
+        new.setSSID("", in: empty)
+        #expect(new.canMatchRouter)
+        #expect(new.network == .router(homeMac))
+        let unidentified = NewNetwork(ssid: "", now: NetworkNow(reading: CurrentReading(wifi: "box-wifi")), in: empty)
+        #expect(!unidentified.canMatchRouter && !unidentified.byRouter)
+    }
+
+    @Test func nameFollowsTheWiFiUntilEdited() {
+        var new = NewNetwork(ssid: "box-wifi", now: onWiFi, in: empty)
+        new.setSSID("other", in: empty)
+        #expect(new.name == "other")
+        new.name = "mine"
+        new.setSSID("third", in: empty)
+        #expect(new.name == "mine")
+    }
+
+    @Test func problemsAndSamePlaceNote() {
+        let routerNamed = Config(networks: ["home": .router(homeMac)])
+        var new = NewNetwork(ssid: "box-wifi", now: onWiFi, in: routerNamed)
+        #expect(routerNamed.problem(adding: new) == nil)
+        #expect(routerNamed.samePlaceNote(adding: new) == "this router is already named \"home\" (router): both will match here")
+        new.byRouter = true
+        #expect(routerNamed.problem(adding: new) == "the router \(homeMac) is already named \"home\"")
+
+        let wifiNamed = Config(networks: ["box-wifi": .wifi("box-wifi")])
+        new = NewNetwork(ssid: "box-wifi", now: onWiFi, in: wifiNamed)
+        #expect(new.name == "box-wifi-2")
+        #expect(wifiNamed.problem(adding: new) != nil)
+        new.byRouter = true
+        #expect(wifiNamed.problem(adding: new) == nil)
+        #expect(wifiNamed.samePlaceNote(adding: new) == "the Wi-Fi \"box-wifi\" is already named \"box-wifi\" (any router): both will match here")
+
+        // On cable, or another Wi-Fi: not the same place.
+        #expect(routerNamed.samePlaceNote(adding: NewNetwork(ssid: "box-wifi", now: onCable, in: routerNamed)) == nil)
+        var other = NewNetwork(ssid: "box-wifi", now: onWiFi, in: routerNamed)
+        other.setSSID("elsewhere", in: routerNamed)
+        #expect(routerNamed.samePlaceNote(adding: other) == nil)
+    }
+}

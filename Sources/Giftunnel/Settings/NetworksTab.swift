@@ -23,7 +23,7 @@ struct NetworksTab: View {
         let names = draft.config.networkNames
         Form {
             if names.isEmpty {
-                Text("No named network yet. Name the router you are on, or add a Wi-Fi, then choose it in Profiles (\"Only on\") for a host.")
+                Text("No named network yet. Add one (a Wi-Fi, or the router you are on), then choose it in Profiles (\"Only on\") for a host.")
                     .foregroundStyle(.secondary)
             }
             ForEach(names, id: \.self) { name in
@@ -31,20 +31,9 @@ struct NetworksTab: View {
             }
             Section {
                 HStack {
-                    Button("Name the current router…", systemImage: NetworkSymbol.router) {
+                    Button("Add a network…", systemImage: NetworkSymbol.wifi) {
                         model.refreshWiFiChoices()
-                        draft.nameCurrentRouter()
-                    }
-                    .disabled(!draft.canNameCurrentRouter)
-                    Button("Add a Wi-Fi…", systemImage: NetworkSymbol.wifi) {
-                        model.refreshWiFiChoices()
-                        // Always the sheet: the current Wi-Fi is proposed unless already named.
-                        let current = draft.wifi.current.flatMap {
-                            draft.config.networkName(of: .wifi($0)) == nil ? $0 : nil
-                        }
-                        draft.networkSheet = NetworkSheet(
-                            kind: .wifi, name: draft.config.proposedNetworkName(fromWiFi: current) ?? "",
-                            ssid: current ?? "")
+                        draft.addNetwork()
                     }
                     Spacer()
                 }
@@ -147,73 +136,59 @@ struct NetworksTab: View {
 
 // MARK: - Creating and renaming a network
 
-/// The sheet creating a named network (current router, or a Wi-Fi by name) or
-/// renaming one; the name is proposed from the Wi-Fi name (ARCHITECTURE §7).
+/// The sheet creating a named network (a Wi-Fi, or the current router) or renaming one;
+/// the name is proposed from the Wi-Fi name (ARCHITECTURE §7).
 struct NetworkSheet: Identifiable {
     enum Kind: Equatable {
-        case router(mac: String)
-        case wifi
+        case add
         case rename(String)
     }
 
     let id = UUID()
     var kind: Kind
-    var name: String
-    var ssid = ""
+    /// The network added; for a rename, only its name is used.
+    var new: NewNetwork
     /// Host put on the network once created: profile and candidate indices.
     var assign: (profile: Int, candidate: Int)?
 }
 
 extension SettingsDraft {
-    /// The current router is identified and has no name yet.
-    var canNameCurrentRouter: Bool { config.canNameRouter(now.reading.gatewayMac) }
-
     /// "Use current router" for `name`: identified, another MAC, not named otherwise.
     func canUseCurrentRouter(for name: String) -> Bool { config.canUseRouter(now.reading.gatewayMac, for: name) }
 
-    func nameCurrentRouter(assign: (profile: Int, candidate: Int)? = nil) {
-        guard let mac = now.reading.gatewayMac else { return }
-        networkSheet = NetworkSheet(kind: .router(mac: mac),
-                                    name: config.proposedNetworkName(fromWiFi: now.routerWiFiName) ?? "",
-                                    assign: assign)
-    }
-
-    /// A Wi-Fi, any router: an existing one is used at once, else the sheet opens.
-    func addWiFi(_ ssid: String?, assign: (profile: Int, candidate: Int)? = nil) {
-        if let ssid, let existing = config.networkName(of: .wifi(ssid)) {
-            if let assign { put(assign, on: existing) }
-            return
-        }
-        networkSheet = NetworkSheet(kind: .wifi, name: config.proposedNetworkName(fromWiFi: ssid) ?? "",
-                                    ssid: ssid ?? "", assign: assign)
+    /// The add sheet: the current Wi-Fi is proposed unless already named.
+    func addNetwork(assign: (profile: Int, candidate: Int)? = nil) {
+        let ssid = wifi.current.flatMap { config.networkName(of: .wifi($0)) == nil ? $0 : nil } ?? ""
+        networkSheet = NetworkSheet(kind: .add, new: NewNetwork(ssid: ssid, now: now, in: config), assign: assign)
     }
 
     /// Rename sheet; for the current router seen over Wi-Fi, the Wi-Fi name is proposed.
     func rename(_ name: String) {
-        let proposed = config.proposedRename(of: name, mac: now.reading.gatewayMac, routerWiFiName: now.routerWiFiName)
-        networkSheet = NetworkSheet(kind: .rename(name), name: proposed ?? name)
+        var new = NewNetwork(ssid: "", now: now, in: config)
+        new.name = config.proposedRename(of: name, mac: now.reading.gatewayMac, routerWiFiName: now.routerWiFiName) ?? name
+        networkSheet = NetworkSheet(kind: .rename(name), new: new)
     }
 
     /// Why OK is disabled; nil when the sheet can be committed.
     func problem(of sheet: NetworkSheet) -> String? {
         switch sheet.kind {
-        case .rename(let old):
-            return config.networkNameProblem(sheet.name, renaming: old)
-        case .router(let mac):
-            return config.networkAddProblem(.router(mac), named: sheet.name)
-        case .wifi:
-            return config.networkAddProblem(.wifi(sheet.ssid), named: sheet.name)
+        case .rename(let old): return config.networkNameProblem(sheet.new.name, renaming: old)
+        case .add: return config.problem(adding: sheet.new)
         }
+    }
+
+    /// Reported without disabling OK: the place is already named the other way.
+    func note(of sheet: NetworkSheet) -> String? {
+        sheet.kind == .add ? config.samePlaceNote(adding: sheet.new) : nil
     }
 
     func commit(_ sheet: NetworkSheet) {
         guard problem(of: sheet) == nil else { return }
         switch sheet.kind {
-        case .rename(let old): config.renameNetwork(old, to: sheet.name)
-        case .router(let mac): config.networks[sheet.name] = .router(mac)
-        case .wifi: config.networks[sheet.name] = .wifi(sheet.ssid)
+        case .rename(let old): config.renameNetwork(old, to: sheet.new.name)
+        case .add: config.networks[sheet.new.name] = sheet.new.network
         }
-        if let assign = sheet.assign { put(assign, on: sheet.name) }
+        if let assign = sheet.assign { put(assign, on: sheet.new.name) }
         networkSheet = nil
     }
 
@@ -249,32 +224,27 @@ struct NetworkSheetView: View {
     /// The proposed name follows the Wi-Fi name until it is edited.
     private func setSSID(_ ssid: String) {
         var edited = sheet
-        if edited.name == (draft.config.proposedNetworkName(fromWiFi: edited.ssid) ?? "") {
-            edited.name = draft.config.proposedNetworkName(fromWiFi: ssid) ?? ""
-        }
-        edited.ssid = ssid
+        edited.new.setSSID(ssid, in: draft.config)
         draft.networkSheet = edited
     }
 
     private var title: String {
         switch sheet.kind {
-        case .router: return "Name the current router"
-        case .wifi: return "Add a Wi-Fi, any router"
+        case .add: return "Add a network"
         case .rename(let old): return "Rename \"\(old)\""
         }
     }
 
     var body: some View {
         let problem = draft.problem(of: sheet)
+        let note = draft.note(of: sheet)
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.headline)
             Form {
                 switch sheet.kind {
-                case .router(let mac):
-                    LabeledContent("Router MAC") { Text(mac).font(.body.monospaced()) }
-                case .wifi:
+                case .add:
                     HStack {
-                        TextField("Wi-Fi name", text: Binding(get: { sheet.ssid }, set: setSSID),
+                        TextField("Wi-Fi name", text: Binding(get: { sheet.new.ssid }, set: setSSID),
                                   prompt: Text("exact, case-sensitive"))
                         Menu("Known") {
                             ForEach(wifiChoices, id: \.self) { ssid in
@@ -285,17 +255,24 @@ struct NetworkSheetView: View {
                         .disabled(wifiChoices.isEmpty)
                         .help("The Wi-Fi networks macOS knows, not named yet")
                     }
+                    if sheet.new.canMatchRouter, let mac = sheet.new.now.reading.gatewayMac {
+                        Picker("Match by", selection: binding(\.new.byRouter)) {
+                            Label("Wi-Fi name, any router", systemImage: NetworkSymbol.wifi).tag(false)
+                            Label("This router (MAC \(mac))", systemImage: NetworkSymbol.router).tag(true)
+                        }
+                        .pickerStyle(.radioGroup)
+                    }
                 case .rename:
                     EmptyView()
                 }
-                TextField("Name", text: binding(\.name), prompt: Text("as a Wi-Fi name, 32 bytes at most"))
+                TextField("Name", text: binding(\.new.name), prompt: Text("as a Wi-Fi name, 32 bytes at most"))
             }
-            if sheet.kind == .wifi {
-                Text("Wi-Fi name: the network as macOS shows it. Name: what Giftunnel calls it, to choose in Profiles › Only on.")
+            if sheet.kind == .add {
+                Text("Wi-Fi name: the network as macOS shows it, matched wherever it is (needs Location access). This router: matched by its MAC, over Wi-Fi or cable. Name: what Giftunnel calls it, to choose in Profiles › Only on.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(problem ?? " ").font(.caption).foregroundStyle(.orange)
+            Text(problem ?? note ?? " ").font(.caption).foregroundStyle(.orange)
             HStack {
                 Spacer()
                 Button("Cancel") { draft.networkSheet = nil }

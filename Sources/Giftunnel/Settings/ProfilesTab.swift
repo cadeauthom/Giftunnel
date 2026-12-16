@@ -163,14 +163,9 @@ private struct ProfileEditor: View {
                             wifi: draft.wifi,
                             networks: draft.config.networks,
                             now: draft.now,
-                            canNameRouter: draft.canNameCurrentRouter,
-                            nameRouter: {
+                            addNetwork: {
                                 model.refreshWiFiChoices()
-                                draft.nameCurrentRouter(assign: (index, i))
-                            },
-                            addWiFi: { ssid in
-                                model.refreshWiFiChoices()
-                                draft.addWiFi(ssid, assign: (index, i))
+                                draft.addNetwork(assign: (index, i))
                             },
                             askLocation: { model.network.requestLocationAccess() },
                             move: { offset in

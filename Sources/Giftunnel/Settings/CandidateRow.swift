@@ -23,11 +23,8 @@ struct CandidateRow: View {
     /// The named networks of the pending changes.
     let networks: [String: Config.Network]
     let now: NetworkNow
-    let canNameRouter: Bool
-    /// Opens the sheet naming the current router; this host goes on it.
-    let nameRouter: () -> Void
-    /// A Wi-Fi, any router (nil: typed in the sheet); this host goes on it.
-    let addWiFi: (String?) -> Void
+    /// Opens the sheet adding a network (a Wi-Fi or the current router); this host goes on it.
+    let addNetwork: () -> Void
     let askLocation: () -> Void
     let move: (Int) -> Void
     let delete: () -> Void
@@ -96,21 +93,9 @@ struct CandidateRow: View {
                 }
             }
             Section {
-                Button("Name the current router…", systemImage: NetworkSymbol.router) { nameRouter() }
-                    .disabled(!canNameRouter)
-                Menu {
-                    if let current = wifi.current {
-                        Button("\(current) (current)") { addWiFi(current) }
-                    }
-                    ForEach(wifi.known.filter { $0 != wifi.current }, id: \.self) { name in
-                        Button(name) { addWiFi(name) }
-                    }
-                    Button("Type a Wi-Fi name…") { addWiFi(nil) }
-                    if wifi.access == .notAsked {
-                        Button("Allow Location access to list Wi-Fi names…") { askLocation() }
-                    }
-                } label: {
-                    Label("Wi-Fi, any router", systemImage: NetworkSymbol.wifi)
+                Button("Add a network…", systemImage: NetworkSymbol.wifi) { addNetwork() }
+                if wifi.access == .notAsked {
+                    Button("Allow Location access to list Wi-Fi names…") { askLocation() }
                 }
             }
         } label: {
