@@ -16,6 +16,15 @@ editors; a file the app creates has it:
 - `config.json`: `https://raw.githubusercontent.com/cadeauthom/Giftunnel/main/docs/config.schema.json`
 - `profiles.json`: `https://raw.githubusercontent.com/cadeauthom/Giftunnel/main/docs/profiles.schema.json`
 
+VS Code downloads a schema only from a trusted domain ("Location … is untrusted"
+otherwise): accept the quick fix of that warning, or add to its `settings.json`:
+
+```json
+"json.schemaDownload.trustedDomains": {
+  "https://raw.githubusercontent.com/cadeauthom/Giftunnel/": true
+}
+```
+
 A key of the other file is rejected
 (`profiles` / `networks` in `config.json`, `defaults` / `logs` / `cutOn` /
 `notifications` / `toggleAutoConnectShortcut` in `profiles.json`) with a message naming the right file.

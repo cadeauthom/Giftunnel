@@ -173,6 +173,28 @@ giftunnel import frontdoor --name frontdoor-2
 
 See `docs/ARCHITECTURE.md` §12 for every command and the exit codes.
 
+## SSH keys with a passphrase
+
+Giftunnel has no key setting: ssh uses `ssh-agent` and `~/.ssh/config` (`IdentityFile`), as
+in a terminal. A profile that is not interactive never asks anything (`BatchMode=yes`): a
+key whose passphrase is not available fails. With the ssh of macOS (`/usr/bin/ssh`), the
+passphrase can be kept in the login keychain, once:
+
+```sh
+ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+```
+
+and read from it whenever the key is used, in `~/.ssh/config`:
+
+```
+Host *
+  UseKeychain yes
+  AddKeysToAgent yes
+```
+
+Another OpenSSH (Homebrew…) does not know `UseKeychain`: add `IgnoreUnknown UseKeychain`
+before it if that ssh reads the same file.
+
 ## Debugging
 
 The app must run from its bundle, so debug by attaching `lldb` to the process
