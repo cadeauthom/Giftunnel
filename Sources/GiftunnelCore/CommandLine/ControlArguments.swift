@@ -94,7 +94,7 @@ public enum ControlArguments {
     // MARK: Commands
 
     /// `help [<command>]`.
-    private static func parseHelp(_ name: String, _ rest: [String]) -> ControlInvocation {
+    @Sendable private static func parseHelp(_ name: String, _ rest: [String]) -> ControlInvocation {
         guard let command = rest.first else { return .local(.help(nil)) }
         guard rest.count == 1, CommandTable.spec(command) != nil else {
             return .usage("giftunnel help: unknown command \"\(rest.joined(separator: " "))\" (giftunnel help)")
@@ -102,19 +102,19 @@ public enum ControlArguments {
         return .local(.help(command))
     }
 
-    private static func parseVersion(_ name: String, _ rest: [String]) -> ControlInvocation {
+    @Sendable private static func parseVersion(_ name: String, _ rest: [String]) -> ControlInvocation {
         guard rest.isEmpty else { return .usage(CommandTable.usage(name)) }
         return .local(.version)
     }
 
     /// `completion zsh|bash`.
-    private static func parseCompletion(_ name: String, _ rest: [String]) -> ControlInvocation {
+    @Sendable private static func parseCompletion(_ name: String, _ rest: [String]) -> ControlInvocation {
         guard rest.count == 1, ["zsh", "bash"].contains(rest[0]) else { return .usage(CommandTable.usage(name)) }
         return .local(.completion(shell: rest[0]))
     }
 
     /// `log [-f] [--profile <profile>]`.
-    private static func parseLog(_ name: String, _ arguments: [String]) -> ControlInvocation {
+    @Sendable private static func parseLog(_ name: String, _ arguments: [String]) -> ControlInvocation {
         var rest = arguments
         let follow = take(&rest, "-f") || take(&rest, "--follow")
         let profile = value(&rest, "--profile")
@@ -123,13 +123,13 @@ public enum ControlArguments {
     }
 
     /// `port <profile>`, `env <profile>`.
-    private static func parseProfileLookup(_ name: String, _ rest: [String]) -> ControlInvocation {
+    @Sendable private static func parseProfileLookup(_ name: String, _ rest: [String]) -> ControlInvocation {
         guard rest.count == 1 else { return .usage(CommandTable.usage(name)) }
         return .local(name == "port" ? .port(profile: rest[0]) : .env(profile: rest[0]))
     }
 
     /// `wait <profile> [--timeout <seconds>]`.
-    private static func parseWait(_ name: String, _ arguments: [String]) -> ControlInvocation {
+    @Sendable private static func parseWait(_ name: String, _ arguments: [String]) -> ControlInvocation {
         var rest = arguments
         let timeout = value(&rest, "--timeout")
         if let problem = positive("--timeout", timeout) { return .usage(problem) }
@@ -138,7 +138,7 @@ public enum ControlArguments {
     }
 
     /// `status [<profile>] [--json | --state] [--active] [--names] [--port <port>]`.
-    private static func parseStatus(_ name: String, _ arguments: [String]) -> ControlInvocation {
+    @Sendable private static func parseStatus(_ name: String, _ arguments: [String]) -> ControlInvocation {
         var rest = arguments
         let json = take(&rest, "--json")
         let active = take(&rest, "--active")
@@ -158,7 +158,7 @@ public enum ControlArguments {
     }
 
     /// `stop-all`, `restart-all`, `dismiss-all`.
-    private static func parseGlobal(_ name: String, _ rest: [String]) -> ControlInvocation {
+    @Sendable private static func parseGlobal(_ name: String, _ rest: [String]) -> ControlInvocation {
         guard rest.isEmpty, let action = ControlCommand.GlobalAction(rawValue: name) else {
             return .usage(CommandTable.usage(name))
         }
@@ -166,7 +166,7 @@ public enum ControlArguments {
     }
 
     /// `save [--overwrite]`.
-    private static func parseSave(_ name: String, _ arguments: [String]) -> ControlInvocation {
+    @Sendable private static func parseSave(_ name: String, _ arguments: [String]) -> ControlInvocation {
         var rest = arguments
         let overwrite = take(&rest, "--overwrite")
         guard rest.isEmpty else { return .usage(CommandTable.usage(name)) }
@@ -174,20 +174,20 @@ public enum ControlArguments {
     }
 
     /// `diff`, `drop`, `merge`, `settings`.
-    private static func parseNoArgument(_ name: String, _ rest: [String]) -> ControlInvocation {
+    @Sendable private static func parseNoArgument(_ name: String, _ rest: [String]) -> ControlInvocation {
         let commands: [String: ControlCommand] = ["diff": .diff, "drop": .drop, "merge": .merge, "settings": .settings]
         guard rest.isEmpty, let command = commands[name] else { return .usage(CommandTable.usage(name)) }
         return .remote(command, launch: true)
     }
 
     /// `config [<key> [<value>]]`.
-    private static func parseConfig(_ name: String, _ rest: [String]) -> ControlInvocation {
+    @Sendable private static func parseConfig(_ name: String, _ rest: [String]) -> ControlInvocation {
         guard rest.count <= 2 else { return .usage(CommandTable.usage(name)) }
         return .remote(.config(key: rest.first, value: rest.count == 2 ? rest[1] : nil), launch: true)
     }
 
     /// `launch-at-login [on|off]`.
-    private static func parseLaunchAtLogin(_ name: String, _ rest: [String]) -> ControlInvocation {
+    @Sendable private static func parseLaunchAtLogin(_ name: String, _ rest: [String]) -> ControlInvocation {
         guard rest.count <= 1 else { return .usage(CommandTable.usage(name)) }
         guard let word = rest.first else { return .remote(.launchAtLogin(nil), launch: true) }
         guard let on = onOff[word] else { return .usage(CommandTable.usage(name)) }
@@ -195,7 +195,7 @@ public enum ControlArguments {
     }
 
     /// `duplicate <profile> [--name <name>]`.
-    private static func parseDuplicate(_ name: String, _ arguments: [String]) -> ControlInvocation {
+    @Sendable private static func parseDuplicate(_ name: String, _ arguments: [String]) -> ControlInvocation {
         var rest = arguments
         let rename = value(&rest, "--name")
         guard rest.count == 1, !rest[0].hasPrefix("-") else { return .usage(CommandTable.usage(name)) }
@@ -203,20 +203,20 @@ public enum ControlArguments {
     }
 
     /// `reload [profiles|general]`.
-    private static func parseReload(_ name: String, _ rest: [String]) -> ControlInvocation {
+    @Sendable private static func parseReload(_ name: String, _ rest: [String]) -> ControlInvocation {
         guard rest.count <= 1 else { return .usage(CommandTable.usage(name)) }
         guard let file = rest.first else { return .remote(.reload(nil), launch: true) }
         guard let chosen = ConfigFile(rawValue: file) else { return .usage(CommandTable.usage(name)) }
         return .remote(.reload(chosen), launch: true)
     }
 
-    private static func parseQuit(_ name: String, _ rest: [String]) -> ControlInvocation {
+    @Sendable private static func parseQuit(_ name: String, _ rest: [String]) -> ControlInvocation {
         guard rest.isEmpty else { return .usage(CommandTable.usage(name)) }
         return .remote(.quit, launch: false)
     }
 
     /// `auto on|off [--no-wait]`.
-    private static func parseAuto(_ name: String, _ arguments: [String]) -> ControlInvocation {
+    @Sendable private static func parseAuto(_ name: String, _ arguments: [String]) -> ControlInvocation {
         var rest = arguments
         let noWait = take(&rest, "--no-wait")
         guard rest.count == 1, let on = onOff[rest[0]] else { return .usage(CommandTable.usage(name)) }
@@ -224,7 +224,7 @@ public enum ControlArguments {
     }
 
     /// `show <profile> [--json]`.
-    private static func parseShow(_ name: String, _ arguments: [String]) -> ControlInvocation {
+    @Sendable private static func parseShow(_ name: String, _ arguments: [String]) -> ControlInvocation {
         var rest = arguments
         let json = take(&rest, "--json")
         guard rest.count == 1 else { return .usage(CommandTable.usage(name)) }
@@ -232,7 +232,7 @@ public enum ControlArguments {
     }
 
     /// `export <profile> [--to <file>] [--force]`.
-    private static func parseExport(_ name: String, _ arguments: [String]) -> ControlInvocation {
+    @Sendable private static func parseExport(_ name: String, _ arguments: [String]) -> ControlInvocation {
         var rest = arguments
         let to = value(&rest, "--to")
         let force = take(&rest, "--force")
@@ -242,7 +242,7 @@ public enum ControlArguments {
     }
 
     /// `import <file>|- [--name <name>]`.
-    private static func parseImport(_ name: String, _ arguments: [String]) -> ControlInvocation {
+    @Sendable private static func parseImport(_ name: String, _ arguments: [String]) -> ControlInvocation {
         var rest = arguments
         let rename = value(&rest, "--name")
         guard rest.count == 1, rest[0] == "-" || !rest[0].hasPrefix("-") else {
@@ -253,7 +253,7 @@ public enum ControlArguments {
     }
 
     /// `start <profile> [--no-wait] [--force] [--dialog]`.
-    private static func parseStart(_ name: String, _ arguments: [String]) -> ControlInvocation {
+    @Sendable private static func parseStart(_ name: String, _ arguments: [String]) -> ControlInvocation {
         var rest = arguments
         let noWait = take(&rest, "--no-wait")
         let force = take(&rest, "--force")
@@ -264,7 +264,7 @@ public enum ControlArguments {
     }
 
     /// `stop <profile>`, `dismiss <profile>`, `restart <profile> [--no-wait] [--dialog]`.
-    private static func parseTunnel(_ name: String, _ arguments: [String]) -> ControlInvocation {
+    @Sendable private static func parseTunnel(_ name: String, _ arguments: [String]) -> ControlInvocation {
         var rest = arguments
         let noWait = take(&rest, "--no-wait")
         let dialog = take(&rest, "--dialog")

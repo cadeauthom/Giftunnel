@@ -235,7 +235,7 @@ import Testing
             }
             #expect(throws: ProfileEditError.self) {
                 var config = Config(profiles: p)
-                try ProfileEdit.new(ProfileChanges(rename: bad)).apply(to: &config)
+                _ = try ProfileEdit.new(ProfileChanges(rename: bad)).apply(to: &config)
             }
         }
         #expect(p == profiles)

@@ -79,7 +79,7 @@ extension NetworkEdit {
             return "networks: \(name) = Wi-Fi \"\(ssid)\", any router"
 
         case .rename(let name, let newName):
-            let network = try existing(name)
+            _ = try existing(name)
             let target: String
             if let newName {
                 target = newName
