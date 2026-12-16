@@ -552,6 +552,26 @@ import Testing
         }
     }
 
+    /// The zsh completion offers --help and --version first, without a title, then groups
+    /// the commands as the help does, in its order.
+    @Test func zshCompletionGroupsTheCommandsAsTheHelp() throws {
+        let script = ControlOutput.zshCompletion
+        let top = try #require(script.range(of: "_describe -t top-options '' top"))
+        let first = try #require(script.range(of: "_describe -t tunnel-commands"))
+        #expect(top.upperBound <= first.lowerBound)
+        #expect(script[..<top.lowerBound].contains("'--help:") && script[..<top.lowerBound].contains("'--version:"))
+        var from = top.upperBound
+        for section in CommandSpec.Section.allCases {
+            let describe = "'\(section.completionGroup)' group"
+            let found = try #require(script.range(of: describe, range: from..<script.endIndex), "\(section)")
+            let block = script[from..<found.lowerBound]
+            for spec in CommandTable.commands where spec.section == section && spec.names != ["--version"] {
+                #expect(block.contains("'\(spec.names[0]):"), "\(spec.names[0]) not in \(section.completionGroup)")
+            }
+            from = found.upperBound
+        }
+    }
+
     /// `log -f` starts with the same 50 lines as `log` (audit F-V10).
     @Test func followShowsFiftyLines() {
         #expect(CommandLineTool.followCommand(file: "/l", profile: nil) == ["/usr/bin/tail", "-F", "-n", "50", "/l"])

@@ -16,6 +16,16 @@ struct CommandSpec: Sendable {
             case .app: return "App"
             }
         }
+
+        /// Group of the zsh completion (shown as a title when the user's zsh groups matches).
+        var completionGroup: String {
+            switch self {
+            case .tunnels: return "tunnel commands"
+            case .profiles: return "profile commands"
+            case .networks: return "network commands"
+            case .app: return "app commands"
+            }
+        }
     }
 
     /// One form of the command and what it does ("" for a form explained by the next).
@@ -261,10 +271,29 @@ enum CommandTable {
 
     // MARK: Completions
 
-    /// `'name:summary'` entries of the zsh completion.
-    static var zshCommands: String {
-        commands.flatMap { spec in spec.names.map { "'\($0):\(spec.summary.replacingOccurrences(of: "'", with: "'\\''"))'" } }
-            .joined(separator: "\n    ")
+    /// The zsh completion of the command word: `--help` and `--version` first, without a
+    /// title, then one group per section of the help, in its order (`_describe` with a tag and a description, as git does); how groups are shown
+    /// is the user's zsh style (`group-name`, `descriptions` format).
+    static var zshCommandGroups: String {
+        func entry(_ name: String, _ summary: String) -> String {
+            "'\(name):\(summary.replacingOccurrences(of: "'", with: "'\\''"))'"
+        }
+        let help = commands.first { $0.names == ["help"] }?.summary ?? ""
+        let version = commands.first { $0.names == ["--version"] }?.summary ?? ""
+        // First, without a title: --help and --version.
+        let top = ["local -a top", "top=(", "  " + entry("--help", help), "  " + entry("--version", version), ")",
+                   "_describe -t top-options '' top && ret=0"]
+        return (top + CommandSpec.Section.allCases.enumerated().map { index, section in
+            let entries = commands.filter { $0.section == section && $0.names != ["--version"] }.flatMap { spec in
+                spec.names.map { entry($0, spec.summary) }
+            }
+            let name = "group\(index)"
+            let tag = section.completionGroup.replacingOccurrences(of: " ", with: "-")
+            return ["local -a \(name)", "\(name)=("] + entries.map { "  " + $0 }
+                + [")", "_describe -t \(tag) '\(section.completionGroup)' \(name) && ret=0"]
+        }
+        .flatMap { $0 })
+        .joined(separator: "\n    ")
     }
 
     /// The command words of the bash completion.

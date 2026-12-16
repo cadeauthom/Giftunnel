@@ -7,17 +7,14 @@ extension ControlOutput {
     /// Profile names come from `giftunnel __profiles`, hosts from `giftunnel __hosts`.
     static let zshCompletion = #"""
         _giftunnel() {
-          local -a commands
-          commands=(
-            \#(CommandTable.zshCommands)
-          )
           local -a hostopts setopts
           hostopts=(--config-file --no-config-file --when-network --any-network --timeout --at --remove)
           setopts=(--name --port --auto-restart --no-auto-restart --auto-connect --no-auto-connect
                    --interactive --no-interactive)
           if (( CURRENT == 2 )); then
-            _describe 'command' commands
-            return
+            local ret=1
+            \#(CommandTable.zshCommandGroups)
+            return ret
           fi
           case $words[2] in
             export)
