@@ -227,15 +227,30 @@ private let config = Config(profiles: [
 
     @Test func useTheCurrentRouter() throws {
         var c = config
-        _ = try run(.useCurrent("home"), &c, cable)
+        _ = try run(.useCurrent("home", anyRouter: false), &c, cable)
         #expect(c.networks["home"] == .router("00:00:5e:00:53:04"))
-        #expect(throws: ProfileEditError("campus is a Wi-Fi (any router): no router MAC")) {
-            try run(.useCurrent("campus"), &c, cable)
+        #expect(throws: ProfileEditError("the router 00:00:5e:00:53:04 is already named \"home\"")) {
+            try run(.useCurrent("campus", anyRouter: false), &c, cable)
         }
         let atOffice = CurrentNetwork(gatewayMac: { officeMac })
-        #expect(throws: ProfileEditError("the current router is already named \"office\"")) {
-            try run(.useCurrent("home"), &c, atOffice)
+        #expect(throws: ProfileEditError("the router \(officeMac) is already named \"office\"")) {
+            try run(.useCurrent("home", anyRouter: false), &c, atOffice)
         }
+    }
+
+    @Test func aWiFiBecomesARouterAndBack() throws {
+        var c = config
+        let atCafe = CurrentNetwork(wifiName: { "Cafe Wi-Fi" }, gatewayMac: { "00:00:5e:00:53:09" })
+        #expect(try run(.useCurrent("campus", anyRouter: false), &c, atCafe) == "networks: campus = router 00:00:5e:00:53:09")
+        #expect(c.networks["campus"] == .router("00:00:5e:00:53:09"))
+        #expect(c.uses(of: "campus").count == 1)
+        #expect(try run(.useCurrent("campus", anyRouter: true), &c, atCafe) == "networks: campus = Wi-Fi \"Cafe Wi-Fi\", any router")
+        #expect(try run(.useCurrent("campus", anyRouter: true), &c, atCafe)
+                == "networks: campus is already the current Wi-Fi \"Cafe Wi-Fi\": nothing changed")
+        #expect(throws: ProfileEditError("the Wi-Fi \"Cafe Wi-Fi\" (any router) is already named \"campus\"")) {
+            try run(.useCurrent("home", anyRouter: true), &c, atCafe)
+        }
+        #expect(throws: ProfileEditError.self) { try run(.useCurrent("home", anyRouter: true), &c, cable) }
     }
 
     @Test func forgetAsksForYes() throws {
@@ -265,7 +280,9 @@ private let config = Config(profiles: [
                 == .remote(.edit(.network(.add(name: "eduroam", ssid: "eduroam"))), launch: true))
         #expect(parse("networks rename home") == .remote(.edit(.network(.rename("home", to: nil))), launch: true))
         #expect(parse("networks rename home house") == .remote(.edit(.network(.rename("home", to: "house"))), launch: true))
-        #expect(parse("networks use-current home") == .remote(.edit(.network(.useCurrent("home"))), launch: true))
+        #expect(parse("networks use-current home") == .remote(.edit(.network(.useCurrent("home", anyRouter: false))), launch: true))
+        #expect(parse("networks use-current home --any-router")
+                == .remote(.edit(.network(.useCurrent("home", anyRouter: true))), launch: true))
         #expect(parse("networks forget home --yes") == .remote(.edit(.network(.forget("home", confirmed: true))), launch: true))
         #expect(parse("networks forget -x") == .remote(.edit(.network(.forget("-x", confirmed: false))), launch: true))
         for bad in ["networks x", "networks add eduroam", "networks add --ssid e", "networks rename",
@@ -427,5 +444,66 @@ private let config = Config(profiles: [
         var other = NewNetwork(ssid: "box-wifi", now: onWiFi, in: routerNamed)
         other.setSSID("elsewhere", in: routerNamed)
         #expect(routerNamed.samePlaceNote(adding: other) == nil)
+    }
+}
+
+/// The same sheet editing a network (§8.3): a Wi-Fi made the current router, a router
+/// made a Wi-Fi, hosts following a new name.
+@Suite struct EditNetworkTests {
+    private let onWiFi = NetworkNow(reading: CurrentReading(wifi: "box-wifi", gatewayMac: homeMac), link: NetworkNow.wifiLink)
+    private let base = Config(profiles: [
+        Config.Profile(name: "p", port: 8080, candidates: [.init(host: "gw", whenNetwork: "box-wifi")]),
+    ], networks: ["box-wifi": .wifi("box-wifi"), "box": .router(homeMac), "office": .router(officeMac)])
+
+    @Test func aWiFiBecomesTheCurrentRouter() {
+        var c = base
+        c.networks["box"] = nil
+        var new = NewNetwork(editing: "box-wifi", now: onWiFi, in: c)
+        #expect(new.ssid == "box-wifi" && !new.byRouter && new.canMatchRouter && new.name == "box-wifi")
+        #expect(c.problem(adding: new) == nil)
+        new.byRouter = true
+        #expect(new.network == .router(homeMac))
+        #expect(c.problem(adding: new) == nil)
+        c.apply(new)
+        #expect(c.networks == ["box-wifi": .router(homeMac), "office": .router(officeMac)])
+        #expect(c.uses(of: "box-wifi").count == 1)
+    }
+
+    @Test func theRouterAlreadyNamedElsewhereIsAProblem() {
+        var new = NewNetwork(editing: "box-wifi", now: onWiFi, in: base)
+        #expect(base.samePlaceNote(adding: new) == "this router is already named \"box\" (router): both will match here")
+        new.byRouter = true
+        #expect(base.problem(adding: new) == "the router \(homeMac) is already named \"box\"")
+    }
+
+    @Test func aRouterKeepsItsMacOrBecomesAWiFi() {
+        // Not the current router: its own MAC is kept, no Wi-Fi proposed.
+        let office = NewNetwork(editing: "office", now: onWiFi, in: base)
+        #expect(office.byRouter && office.canMatchRouter && office.ssid.isEmpty)
+        #expect(office.routerMac == officeMac && office.network == .router(officeMac))
+        #expect(base.problem(adding: office) == nil)
+
+        // The current router reached over Wi-Fi: its Wi-Fi proposed, and the rename too.
+        var c = base
+        c.networks["box-wifi"] = nil
+        c.profiles[0].candidates[0].whenNetwork = "box"
+        var box = NewNetwork(editing: "box", now: onWiFi, in: c)
+        #expect(box.ssid == "box-wifi" && box.name == "box-wifi" && box.byRouter)
+        box.byRouter = false
+        #expect(box.network == .wifi("box-wifi"))
+        #expect(c.problem(adding: box) == nil)
+        c.apply(box)
+        #expect(c.networks == ["box-wifi": .wifi("box-wifi"), "office": .router(officeMac)])
+        #expect(c.uses(of: "box-wifi").count == 1)
+    }
+
+    @Test func renameOnlyChecksTheName() {
+        var new = NewNetwork(editing: "office", now: NetworkNow(), in: base)
+        new.name = "box"
+        #expect(base.problem(adding: new) == "a network named \"box\" already exists")
+        new.name = "work"
+        var c = base
+        c.apply(new)
+        #expect(c.networks["work"] == .router(officeMac) && c.networks["office"] == nil)
     }
 }

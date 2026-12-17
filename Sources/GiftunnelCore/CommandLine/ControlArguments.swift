@@ -399,8 +399,9 @@ public enum ControlArguments {
             guard (1...2).contains(rest.count) else { return .usage(usage) }
             return network(.rename(rest[0], to: rest.count == 2 ? rest[1] : nil))
         case "use-current":
+            let anyRouter = take(&rest, "--any-router")
             guard rest.count == 1 else { return .usage(usage) }
-            return network(.useCurrent(rest[0]))
+            return network(.useCurrent(rest[0], anyRouter: anyRouter))
         case "forget":
             let yes = take(&rest, "--yes")
             guard rest.count == 1 else { return .usage(usage) }

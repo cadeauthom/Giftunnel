@@ -114,7 +114,7 @@ import Testing
     @Test func useCurrentOnTheCurrentRouterSaysNothingChanged() throws {
         var c = Config(networks: ["home": .router("00:00:5e:00:53:01")])
         let current = CurrentNetwork(gatewayMac: { "00:00:5E:00:53:01" })
-        let answer = try ProfileEdit.network(.useCurrent("home")).apply(to: &c, current: current)
+        let answer = try ProfileEdit.network(.useCurrent("home", anyRouter: false)).apply(to: &c, current: current)
         #expect(answer == "networks: home is already the current router (00:00:5e:00:53:01): nothing changed")
         #expect(c.networks["home"] == .router("00:00:5e:00:53:01"))
     }

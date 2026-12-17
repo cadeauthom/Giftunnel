@@ -146,7 +146,8 @@ enum CommandTable {
              "name the current router (no <network>: the Wi-Fi name); --any-router: the current Wi-Fi, any router"),
             ("networks add <network> --ssid <wifi-name>", "a Wi-Fi, any router, by its name"),
             ("networks rename <network> [<new-name>]", "rename (hosts follow)"),
-            ("networks use-current <network>", "the router got a new box: use the current one"),
+            ("networks use-current <network> [--any-router]",
+             "make it the current router (a new box, or a Wi-Fi); --any-router: the current Wi-Fi, any router"),
             ("networks forget <network> [--yes]", "without --yes: lists the hosts left to fix"),
         ]),
 

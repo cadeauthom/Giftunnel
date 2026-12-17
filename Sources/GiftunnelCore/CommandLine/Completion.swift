@@ -56,7 +56,7 @@ extension ControlOutput {
                 esac
               else
                 case $words[3] in
-                  add-current) compadd -- --any-router ;;
+                  add-current|use-current) compadd -- --any-router ;;
                   add) (( ${words[(I)--ssid]} )) || compadd -- --ssid ;;
                   forget) compadd -- --yes ;;
                 esac
@@ -154,6 +154,7 @@ extension ControlOutput {
                 esac
                 case $sub in
                   add-current) _giftunnel_words --any-router ;;
+                  use-current) [ "$n" -gt 3 ] && _giftunnel_words --any-router ;;
                   add) case " ${COMP_WORDS[*]} " in *" --ssid "*) ;; *) [ "$n" -gt 3 ] && _giftunnel_words --ssid ;; esac ;;
                   forget) [ "$n" -gt 3 ] && _giftunnel_words --yes ;;
                 esac

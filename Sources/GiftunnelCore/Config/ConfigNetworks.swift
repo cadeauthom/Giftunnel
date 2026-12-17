@@ -104,9 +104,10 @@ extension Config {
         return nil
     }
 
-    /// Why `network` cannot be added: its router or Wi-Fi name is already named.
-    func networkTestProblem(_ network: Network) -> String? {
-        guard let existing = networkName(of: network) else { return nil }
+    /// Why `network` cannot be added (or given to `except`): its router or Wi-Fi name is
+    /// already named (by another network than `except`).
+    func networkTestProblem(_ network: Network, except: String? = nil) -> String? {
+        guard let existing = networks.filter({ $0.value == network && $0.key != except }).keys.min() else { return nil }
         return network.isWiFi
             ? "the Wi-Fi \"\(network.ssid ?? "")\" (any router) is already named \"\(existing)\""
             : "the router \(network.gatewayMac) is already named \"\(existing)\""

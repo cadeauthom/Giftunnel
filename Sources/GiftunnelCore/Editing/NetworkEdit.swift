@@ -9,8 +9,9 @@ public enum NetworkEdit: Codable, Equatable, Sendable {
     case add(name: String, ssid: String)
     /// `networks rename <NAME> [NEW]`; nil: the proposed name.
     case rename(String, to: String?)
-    /// `networks use-current <NAME>`.
-    case useCurrent(String)
+    /// `networks use-current <NAME> [--any-router]`: the current router (a new box, or a
+    /// Wi-Fi network made a router); with `anyRouter`, the current Wi-Fi name, any router.
+    case useCurrent(String, anyRouter: Bool)
     /// `networks forget <NAME> [--yes]`: without `confirmed`, only lists what goes.
     case forget(String, confirmed: Bool)
 }
@@ -95,19 +96,26 @@ extension NetworkEdit {
             config.renameNetwork(name, to: target)
             return "networks: \(name) renamed \(target)"
 
-        case .useCurrent(let name):
-            let network = try existing(name)
-            guard !network.isWiFi else { throw ProfileEditError("\(name) is a Wi-Fi (any router): no router MAC") }
-            let mac = try currentMac()
-            let router = Config.Network.router(mac)
-            if let other = config.networkName(of: router), other != name {
-                throw ProfileEditError("the current router is already named \"\(other)\"")
+        case .useCurrent(let name, let anyRouter):
+            _ = try existing(name)
+            let network: Config.Network
+            if anyRouter {
+                guard let ssid = current.wifiName() else {
+                    throw ProfileEditError("the current Wi-Fi name is unknown (not on a Wi-Fi, or no Location access)",
+                                           exitCode: ControlExit.failed)
+                }
+                network = .wifi(ssid)
+            } else {
+                network = .router(try currentMac())
             }
-            if config.networks[name] == router {
-                return "networks: \(name) is already the current router (\(router.gatewayMac)): nothing changed"
+            let text = network.isWiFi ? "Wi-Fi \"\(network.ssid ?? "")\", any router" : "router \(network.gatewayMac)"
+            if config.networks[name] == network {
+                let value = network.isWiFi ? "Wi-Fi \"\(network.ssid ?? "")\"" : "router (\(network.gatewayMac))"
+                return "networks: \(name) is already the current \(value): nothing changed"
             }
-            config.networks[name] = router
-            return "networks: \(name) = router \(router.gatewayMac)"
+            if let problem = config.networkTestProblem(network, except: name) { throw ProfileEditError(problem) }
+            config.networks[name] = network
+            return "networks: \(name) = \(text)"
 
         case .forget(let name, let confirmed):
             _ = try existing(name)
