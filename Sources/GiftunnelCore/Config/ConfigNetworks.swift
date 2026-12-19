@@ -157,41 +157,4 @@ extension Config {
         }
         return name
     }
-
-    /// Settings "Merge" (§8.3) for `profiles.json`: `self` (the unsaved changes) with
-    /// the networks and profiles of `disk` that differ. A disk network with the same
-    /// test as one of ours becomes ours; a name already used gets `-disk` (`-disk-2`…);
-    /// the disk profiles follow the new names, then `mergeProfiles` adds them.
-    func mergingProfilesPart(of disk: Config) -> Config {
-        var result = self
-        var renamed: [String: String] = [:]
-        for name in disk.networks.keys.sorted() {
-            let network = disk.networks[name]!
-            if let mine = result.networkName(of: network) {
-                renamed[name] = mine
-            } else if result.networks[name] == nil {
-                result.networks[name] = network
-            } else {
-                var n = 1
-                var added: String
-                repeat {
-                    added = n == 1 ? "\(name)-disk" : "\(name)-disk-\(n)"
-                    n += 1
-                } while result.networks[added] != nil || disk.networks[added] != nil
-                result.networks[added] = network
-                renamed[name] = added
-            }
-        }
-        let diskProfiles = disk.profiles.map { profile -> Profile in
-            var profile = profile
-            for j in profile.candidates.indices {
-                if let name = profile.candidates[j].whenNetwork, let new = renamed[name] {
-                    profile.candidates[j].whenNetwork = new
-                }
-            }
-            return profile
-        }
-        result.profiles = Config.mergeProfiles(mine: profiles, disk: diskProfiles)
-        return result
-    }
 }

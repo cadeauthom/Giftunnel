@@ -40,11 +40,17 @@ extension AppModel {
         case .auto(let on, let wait): auto(on, wait: wait, reply: reply)
         case .askpass(let request): askpass(request, reply: reply)
         // Config files
-        case .reload(let only): reload(only, reply: reply)
-        case .merge: merge(reply: reply)
-        case .save(let overwrite): save(overwrite: overwrite, reply: reply)
-        case .drop: drop(reply: reply)
-        case .diff: reply(ControlReplies.diff(from: settings.original, to: settings.config))
+        case .reload(let only, let profiles, let networks):
+            if profiles.isEmpty && networks.isEmpty { reload(only, reply: reply) } else {
+                reloadItems(profiles: profiles, networks: networks, reply: reply)
+            }
+        case .save(let overwrite, let profiles, let networks):
+            if profiles.isEmpty && networks.isEmpty { save(overwrite: overwrite, reply: reply) } else {
+                saveItems(profiles: profiles, networks: networks, reply: reply)
+            }
+        case .diff:
+            reply(ControlReplies.diff(settings.pending.sync(disk: configStore.profilesOnDisk()),
+                                      from: settings.original, to: settings.config))
         case .config(let key, let value): reply(ControlReplies.config(key: key, value: value, in: &settings.config))
         case .launchAtLogin(let on): launchAtLogin(on, reply: reply)
         // Profiles and networks
@@ -156,28 +162,29 @@ extension AppModel {
         }))
     }
 
-    private func merge(reply: (ControlResponse) -> Void) {
-        let mine = Set(settings.config.profiles.map(\.name))
-        if let error = mergeProfiles(caller: .commandLine) {
-            return reply(.failure(ControlExit.failed, error))
-        }
-        reply(ControlReplies.merged(mine: mine, inUse: settings.original, merged: settings.config,
-                                    hasUnsavedChanges: settings.hasUnsavedChanges))
-    }
-
     private func save(overwrite: Bool, reply: (ControlResponse) -> Void) {
         // Read now: the watcher's check comes after a short delay.
         if configStore.checkForChange() { refresh() }
+        let sync = settings.pending.sync(disk: configStore.profilesOnDisk())
         let files = ControlReplies.filesToSave(
-            overwrite: overwrite, isDirty: { settings.isDirty($0) },
+            overwrite: overwrite,
+            isDirty: { settings.isDirty($0) || ($0 == .profiles && sync.hasStatus) },
             differsOnDisk: { configStore.changedOnDisk($0) || configStore.error($0) != nil })
         reply(ControlReplies.save(files, overwrite: overwrite) { save($0, overwrite: overwrite, caller: .commandLine) })
     }
 
-    private func drop(reply: (ControlResponse) -> Void) {
-        let had = settings.hasUnsavedChanges
-        settings.load(from: configStore.config)
-        reply(ControlReplies.dropped(had: had))
+    private func saveItems(profiles: [String], networks: [String], reply: (ControlResponse) -> Void) {
+        let sync = settings.pending.sync(disk: configStore.profilesOnDisk())
+        let found = ControlReplies.items(profiles: profiles, networks: networks, in: sync)
+        if let unknown = found.unknown { return reply(unknown) }
+        reply(ControlReplies.each(found.items, verb: "saved") { save($0, caller: .commandLine) })
+    }
+
+    private func reloadItems(profiles: [String], networks: [String], reply: (ControlResponse) -> Void) {
+        let sync = settings.pending.sync(disk: configStore.profilesOnDisk())
+        let found = ControlReplies.items(profiles: profiles, networks: networks, in: sync)
+        if let unknown = found.unknown { return reply(unknown) }
+        reply(ControlReplies.each(found.items, verb: "reloaded") { reload($0, caller: .commandLine) })
     }
 
     private func launchAtLogin(_ on: Bool?, reply: (ControlResponse) -> Void) {

@@ -113,31 +113,6 @@ private let config = Config(profiles: [
         }
     }
 
-    /// Merge (§8.3): the file's networks join; the same test becomes ours, a taken name
-    /// gets -disk, and the added profiles follow.
-    @Test func mergeAddsTheFilesNetworks() {
-        let mine = Config(profiles: [config.profiles[0]], networks: ["home": .router(homeMac), "campus": .wifi("example-wifi")])
-        let disk = Config(profiles: [
-            Config.Profile(name: "a", port: 9000, candidates: [.init(host: "x", whenNetwork: "house")]),
-            Config.Profile(name: "b", port: 9001, candidates: [.init(host: "y", whenNetwork: "campus")]),
-            Config.Profile(name: "c", port: 9002, candidates: [.init(host: "z", whenNetwork: "cafe")]),
-        ], networks: [
-            "house": .router(homeMac),                  // same router as my "home"
-            "campus": .router(officeMac),               // name taken by another test
-            "cafe": .wifi("cafe-wifi"),                 // new
-        ])
-        let merged = mine.mergingProfilesPart(of: disk)
-        #expect(merged.networks == [
-            "home": .router(homeMac), "campus": .wifi("example-wifi"),
-            "campus-disk": .router(officeMac), "cafe": .wifi("cafe-wifi"),
-        ])
-        #expect(merged.profiles.map(\.name) == ["frontdoor", "a", "b", "c"])
-        #expect(merged.profiles[1].candidates[0].whenNetwork == "home")
-        #expect(merged.profiles[2].candidates[0].whenNetwork == "campus-disk")
-        #expect(merged.profiles[3].candidates[0].whenNetwork == "cafe")
-        #expect(ConfigValidation.validate(merged).isEmpty)
-    }
-
     @Test func networkRules() {
         let kinds = { (networks: [String: Config.Network]) in
             ConfigValidation.validate(Config(networks: networks)).map(\.kind)

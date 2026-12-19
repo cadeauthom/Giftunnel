@@ -35,19 +35,6 @@ private func profile(_ name: String, _ port: Int = 8080, host: String = "gw") ->
         #expect(!p.hasUnsavedChanges)
     }
 
-    @Test func mergeKeepsMineAndAddsTheFiles() {
-        var p = PendingChanges(base)
-        p.config.profiles[0].port = 9000
-        var disk = base
-        disk.profiles.append(profile("new", 8082))
-        let added = p.merge(disk: disk)
-        #expect(added == 2)
-        #expect(p.original.profiles == disk.profiles)
-        #expect(p.config.profiles.map(\.name) == ["frontdoor", "lab", "frontdoor-disk", "new"])
-        #expect(p.config.profiles[0].port == 9000)
-        #expect(p.isDirty(.profiles))
-    }
-
     @Test func addDuplicateDelete() {
         var p = PendingChanges(base)
         #expect(p.addProfile() == 2)
@@ -62,7 +49,7 @@ private func profile(_ name: String, _ port: Int = 8080, host: String = "gw") ->
     }
 }
 
-/// Reload, Merge, Save of the config files (Q12).
+/// Reload, Save, Save All, Save / Reload of one profile (Q12, §8.3).
 @Suite struct ConfigSessionTests {
     private let home = "/Users/test"
     private let profilesJSON = #"{"version":1,"profiles":[{"name":"a","port":8080,"candidates":[{"host":"x"}]}]}"#
@@ -93,7 +80,7 @@ private func profile(_ name: String, _ port: Int = 8080, host: String = "gw") ->
         #expect(log.entries.last?.source == .wind)
     }
 
-    @Test func changedOnDiskThenOverwriteMergeOrReload() throws {
+    @Test func changedOnDiskThenOverwriteOrReload() throws {
         let dir = try TempDir()
         var (store, pending) = try setUp(dir)
         let log = RecordingLogger()
@@ -102,14 +89,10 @@ private func profile(_ name: String, _ port: Int = 8080, host: String = "gw") ->
         _ = store.checkForChange()
 
         let refused = ConfigSession.save(.profiles, store: store, pending: &pending, caller: .commandLine, log: log)
-        #expect(refused == "Not saved: profiles.json has just changed on disk: giftunnel save --overwrite (replaces it), "
-                + "giftunnel merge (adds its changes to yours) or giftunnel reload (drops your pending changes of it)")
+        #expect(refused == "Not saved: profiles.json has just changed on disk: giftunnel save --overwrite (replaces it) "
+                + "or giftunnel reload (drops your pending changes of it)")
         #expect(ConfigSession.describe(ConfigStore.SaveError.fileChangedOnDisk, .general, caller: .window)
-                == "config.json has just changed on disk: choose Overwrite, Reload")
-
-        var merged = pending
-        #expect(try ConfigSession.merge(store: store, pending: &merged, caller: .window, log: log).get() == 1)
-        #expect(merged.config.profiles.map(\.name) == ["a", "b"] && merged.config.profiles[0].port == 9000)
+                == "config.json has just changed on disk: choose Overwrite or Reload")
 
         var reloaded = pending
         #expect(ConfigSession.reload(.profiles, store: store, pending: &reloaded, caller: .window, log: log) == .loaded)
@@ -122,7 +105,60 @@ private func profile(_ name: String, _ port: Int = 8080, host: String = "gw") ->
         #expect(store.config.profiles.map(\.name) == ["a"] && store.config.profiles[0].port == 9000)
         #expect(log.contains("profiles.json overwritten"))
         #expect(log.entries.last?.source == .term)
-        #expect(log.entries.first { $0.message.hasPrefix("profiles.json merged") }?.source == .wind)
+    }
+
+    @Test func saveAllKeepsBothSides() throws {
+        let dir = try TempDir()
+        var (store, pending) = try setUp(dir)
+        let log = RecordingLogger()
+        pending.config.profiles[0].port = 9000
+        // The file gains b (only on disk).
+        try write(#"{"version":1,"profiles":[{"name":"a","port":8080,"candidates":[{"host":"x"}]},"#
+                  + #"{"name":"b","port":8081,"candidates":[{"host":"y"}]}]}"#, to: store.url(.profiles))
+        _ = store.checkForChange()
+        #expect(store.changedOnDisk(.profiles))
+        #expect(ConfigSession.saveAll(store: store, pending: &pending, caller: .window, log: log) == nil)
+        #expect(store.config.profiles.map(\.name) == ["a", "b"] && store.config.profiles[0].port == 9000)
+        #expect(store.profilesOnDisk()?.profiles == store.config.profiles)
+        #expect(!pending.hasUnsavedChanges && !store.changedOnDisk(.profiles))
+        #expect(log.contains("profiles.json saved"))
+
+        // A conflict refuses.
+        pending.config.profiles[0].port = 9001
+        try write(#"{"version":1,"profiles":[{"name":"a","port":9002,"candidates":[{"host":"x"}]}]}"#,
+                  to: store.url(.profiles))
+        #expect(ConfigSession.saveAll(store: store, pending: &pending, caller: .window, log: log)
+                == "Not saved: conflict on a: save or reload each first")
+    }
+
+    @Test func saveOneProfileKeepsTheRestOfTheFile() throws {
+        let dir = try TempDir()
+        var (store, pending) = try setUp(dir)
+        let log = RecordingLogger()
+        pending.config.profiles[0].port = 9000
+        pending.config.profiles.append(profile("n", 8090))
+        // The file gains b (only on disk): not taken in use by saving a.
+        try write(#"{"version":1,"profiles":[{"name":"a","port":8080,"candidates":[{"host":"x"}]},"#
+                  + #"{"name":"b","port":8081,"candidates":[{"host":"y"}]}]}"#, to: store.url(.profiles))
+        let key = pending.sync(disk: store.profilesOnDisk()).entry(named: "a")!.key
+        #expect(ConfigSession.save(.profile(key: key), store: store, pending: &pending, caller: .window, log: log) == nil)
+        #expect(store.profilesOnDisk()?.profiles.map(\.name) == ["a", "b"])
+        #expect(store.profilesOnDisk()?.profiles[0].port == 9000)
+        #expect(store.config.profiles.map(\.name) == ["a"] && store.config.profiles[0].port == 9000)
+        #expect(store.changedOnDisk(.profiles))  // b is in the file, not in use
+        #expect(log.contains("profiles.json: a saved"))
+        let sync = pending.sync(disk: store.profilesOnDisk())
+        #expect(sync.entry(named: "a")?.status == nil)
+        #expect(sync.entry(named: "n")?.status == .newHere)
+        #expect(sync.entry(named: "b")?.status == .onlyOnDisk)
+
+        // Reload Profile b: in use and pending; then the file matches what is in use but n.
+        let b = sync.entry(named: "b")!.key
+        #expect(ConfigSession.reload(.profile(key: b), store: store, pending: &pending, caller: .window, log: log) == nil)
+        #expect(pending.config.profiles.map(\.name) == ["a", "b", "n"])
+        #expect(store.config.profiles.map(\.name) == ["a", "b"])
+        #expect(!store.changedOnDisk(.profiles))
+        #expect(log.contains("profiles.json: b reloaded"))
     }
 
     @Test func invalidOnDisk() throws {
@@ -131,13 +167,14 @@ private func profile(_ name: String, _ port: Int = 8080, host: String = "gw") ->
         let log = RecordingLogger()
         try write(invalidJSON, to: store.url(.profiles))
         pending.config.profiles[0].port = 9000
-        guard case .failure(let error) = ConfigSession.merge(store: store, pending: &pending, caller: .window, log: log) else {
-            Issue.record("merge of an invalid file"); return
-        }
-        #expect(error.message.hasPrefix("profiles.json is invalid on disk ("))
-        #expect(pending.config.profiles[0].port == 9000)
-        let refused = ConfigSession.save(.profiles, store: store, pending: &pending, caller: .commandLine, log: log)
-        #expect(refused == "Not saved: profiles.json is invalid on disk: fix it, or giftunnel save --overwrite")
+        #expect(store.profilesOnDisk() == nil)
+        let key = pending.sync(disk: nil).profiles[0].key
+        #expect(ConfigSession.save(.profile(key: key), store: store, pending: &pending, caller: .commandLine, log: log)
+                == "Not saved: profiles.json is invalid on disk: fix it, giftunnel reload, or giftunnel save --overwrite")
+        #expect(ConfigSession.reload(.profile(key: key), store: store, pending: &pending, caller: .window, log: log)
+                == "Not reloaded: profiles.json is invalid on disk: Reload All")
+        #expect(ConfigSession.saveAll(store: store, pending: &pending, caller: .window, log: log)
+                == "Not saved: profiles.json is invalid on disk: fix it, Reload All, or Overwrite")
         #expect(ConfigSession.save(.profiles, store: store, pending: &pending, overwrite: true,
                                    caller: .commandLine, log: log) == nil)
     }

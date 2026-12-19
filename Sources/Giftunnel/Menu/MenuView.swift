@@ -11,7 +11,7 @@ struct MenuView: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        // Only a warning: loading a file is done in Settings (Reload, Merge, Overwrite).
+        // Only a warning: loading a file is done in Settings (Reload, Save, Overwrite).
         if !menu.changedOnDisk.isEmpty {
             ForEach(menu.changedOnDisk, id: \.self) { file in
                 Button("⚠ \(file.fileName) changed on disk — Open Settings…") {

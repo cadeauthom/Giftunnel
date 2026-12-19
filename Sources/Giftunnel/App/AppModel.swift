@@ -106,6 +106,7 @@ final class AppModel {
         guard !started else { return }
         started = true
         monitor.start()
+        refreshDisk()
         do {
             try configStore.startWatching { [weak self] in
                 MainActor.assumeIsolated { self?.configFilesChanged() }
@@ -462,7 +463,14 @@ final class AppModel {
         for file in ConfigFile.allCases where configStore.changedOnDisk(file) && !menu.changedOnDisk.contains(file) {
             log.info(.system, "\(file.fileName) changed on disk, waiting for Settings", from: .syst)
         }
+        refreshDisk()
         refresh()
+    }
+
+    /// profiles.json as on disk, for the statuses of the Settings window (§8.3).
+    func refreshDisk() {
+        let disk = configStore.profilesOnDisk()
+        if settings.disk != disk { settings.disk = disk }
     }
 
     /// Reload (Settings for the open tab, `giftunnel reload`): reads one file, its pending
@@ -473,37 +481,45 @@ final class AppModel {
         let outcome = ConfigSession.reload(file, store: configStore, pending: &settings.pending, caller: caller, log: log)
         settings.saveError = nil
         settings.keepSelection()
+        refreshDisk()
         apply(configStore.config)
         return outcome
     }
 
-    /// Merge (Settings, `giftunnel merge`; profiles.json changed on disk while there are
-    /// pending profile changes): the file is applied like Reload, the pending changes
-    /// keep theirs plus what the file adds, to review and save. Nothing is written.
-    /// Returns why it failed, nil when merged.
-    @discardableResult
-    func mergeProfiles(caller: ConfigSession.Caller) -> String? {
-        let result = ConfigSession.merge(store: configStore, pending: &settings.pending, caller: caller, log: log)
-        apply(configStore.config)
-        settings.keepSelection()
-        if case .failure(let error) = result {
-            settings.saveError = "Not merged: \(error.message)"
-            return settings.saveError
-        }
-        settings.saveError = nil
-        return nil
-    }
-
-    /// Saves `file` from the pending changes (Save / Overwrite in Settings, `giftunnel
-    /// save [--overwrite]`): the same checks for both. `overwrite`: replace a file changed
-    /// or invalid on disk. A running profile keeps its tunnel; changes apply at its next
-    /// start. Returns why it was not saved, nil when saved.
+    /// Saves `file` from the pending changes (Save, Save All / Overwrite in Settings,
+    /// `giftunnel save [--overwrite]`): the same checks for both. profiles.json without
+    /// `overwrite`: Save All (the file's own changes kept, §8.3). `overwrite`: the pending
+    /// changes replace a file changed or invalid on disk. A running profile keeps its
+    /// tunnel; changes apply at its next start. Returns why it was not saved, nil when saved.
     @discardableResult
     func save(_ file: ConfigFile, overwrite: Bool = false, caller: ConfigSession.Caller) -> String? {
-        let checks = ConfigSession.GeneralChecks(shortcutConflict: SettingsDraft.shortcutConflict(of:))
-        let error = ConfigSession.save(file, store: configStore, pending: &settings.pending, overwrite: overwrite,
+        let error: String?
+        if file == .profiles, !overwrite {
+            error = ConfigSession.saveAll(store: configStore, pending: &settings.pending, caller: caller, log: log)
+        } else {
+            let checks = ConfigSession.GeneralChecks(shortcutConflict: SettingsDraft.shortcutConflict(of:))
+            error = ConfigSession.save(file, store: configStore, pending: &settings.pending, overwrite: overwrite,
                                        caller: caller, checks: checks, log: log)
+        }
+        return applied(error)
+    }
+
+    /// Save Profile, or of a network (Settings, `giftunnel save <profile>`).
+    @discardableResult
+    func save(_ item: ConfigSession.Item, caller: ConfigSession.Caller) -> String? {
+        applied(ConfigSession.save(item, store: configStore, pending: &settings.pending, caller: caller, log: log))
+    }
+
+    /// Reload Profile, or of a network (Settings, `giftunnel reload profiles <profile>`).
+    @discardableResult
+    func reload(_ item: ConfigSession.Item, caller: ConfigSession.Caller) -> String? {
+        applied(ConfigSession.reload(item, store: configStore, pending: &settings.pending, caller: caller, log: log))
+    }
+
+    /// After a save or a reload: the error shown, or the config in use applied.
+    private func applied(_ error: String?) -> String? {
         settings.saveError = error
+        refreshDisk()
         if error == nil {
             settings.keepSelection()
             apply(configStore.config)

@@ -61,7 +61,7 @@ enum CommandTable {
 
     /// Options followed by a value.
     static let valueOptions: Set<String> = ["--profile", "--timeout", "--port", "--name", "--at", "--when-network",
-                                            "--ssid", "--to", "--config-file"]
+                                            "--ssid", "--to", "--config-file", "--network"]
 
     public static let commands: [CommandSpec] = [
         CommandSpec(["status"], .tunnels, "profiles, or one profile",
@@ -126,17 +126,13 @@ enum CommandTable {
         CommandSpec(["show"], .profiles, "show a profile", options: ["--json"], [
             ("show <profile> [--json]", "the profile as in the pending changes"),
         ]),
-        CommandSpec(["diff"], .profiles, "pending changes and problems", [
-            ("diff", "pending changes and problems"),
+        CommandSpec(["diff"], .profiles, "pending changes, changes on disk, problems", [
+            ("diff", "edited, new, deleted (here); disk, disk only, disk deleted (profiles.json); conflict; problems"),
         ]),
-        CommandSpec(["save"], .profiles, "write the pending changes", options: ["--overwrite"], [
-            ("save [--overwrite]", "write them (refused while a problem is left); --overwrite: also when a file changed on disk"),
-        ]),
-        CommandSpec(["merge"], .profiles, "add the changes of profiles.json to yours", [
-            ("merge", "profiles.json changed on disk: keep your changes and add what the file adds"),
-        ]),
-        CommandSpec(["drop"], .profiles, "drop the pending changes", [
-            ("drop", "drop them (back to the config in use)"),
+        CommandSpec(["save"], .profiles, "write the pending changes", options: ["--overwrite", "--network"], [
+            ("save [--overwrite]",
+             "yours and the file's changes (refused on a conflict or a problem); --overwrite: yours replace the files"),
+            ("save <profile>… [--network <network>]…", "those only, your version (the rest of profiles.json kept)"),
         ]),
 
         CommandSpec(["networks"], .networks, "named networks (current, add-current, add, rename, use-current, forget)",
@@ -151,9 +147,10 @@ enum CommandTable {
             ("networks forget <network> [--yes]", "without --yes: lists the hosts left to fix"),
         ]),
 
-        CommandSpec(["reload"], .app, "read the config files again", [
+        CommandSpec(["reload"], .app, "read the config files again", options: ["--network"], [
             ("reload [profiles | general]",
              "read profiles.json and config.json again (or one of them; drops their pending changes)"),
+            ("reload profiles <profile>… [--network <network>]…", "those only, the file's version"),
         ]),
         CommandSpec(["config"], .app, "settings of config.json, then save", [
             ("config [<key> [<value>]]",

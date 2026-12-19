@@ -64,16 +64,6 @@ import Testing
                                        errors: ["config.json is invalid: bad port (the config in use is kept)"]))
     }
 
-    @Test func mergedCountsTheFilesVersionsOfYourProfiles() {
-        var merged = config
-        merged.profiles.append(Config.Profile(name: "lab-disk", port: 8081, autoRestart: false, autoConnect: false,
-                                              interactive: false, candidates: []))
-        let plain = ControlReplies.merged(mine: ["frontdoor", "lab"], inUse: config, merged: config, hasUnsavedChanges: false)
-        #expect(plain.output == ["profiles.json merged: the file is in use, your pending changes kept"])
-        let more = ControlReplies.merged(mine: ["frontdoor", "lab"], inUse: config, merged: merged, hasUnsavedChanges: true)
-        #expect(more.output == ["profiles.json merged: the file is in use, your pending changes kept plus the file's version of 1 profile(s) you changed, renamed -disk (giftunnel diff, then giftunnel save)"])
-    }
-
     @Test func save() {
         let dirty: Set<ConfigFile> = [.general]
         let onDisk: Set<ConfigFile> = [.profiles]
@@ -87,13 +77,26 @@ import Testing
         #expect(refused == ControlResponse(exitCode: ControlExit.failed, output: ["profiles.json saved"], errors: ["refused"]))
     }
 
-    @Test func dropAndDiff() {
-        #expect(ControlReplies.dropped(had: true).output == ["pending changes dropped"])
-        #expect(ControlReplies.dropped(had: false).output == ["no pending change"])
-        #expect(ControlReplies.diff(from: config, to: config).output == ["no pending change"])
+    @Test func diff() {
+        let same = ProfilesSync(reference: config, mine: config, disk: config)
+        #expect(ControlReplies.diff(same, from: config, to: config).output == ["no pending change"])
         var changed = config
         changed.profiles[1].port = 9091
-        #expect(ControlReplies.diff(from: config, to: changed).output != ["no pending change"])
+        let sync = ProfilesSync(reference: config, mine: changed, disk: config)
+        #expect(ControlReplies.diff(sync, from: config, to: changed).output.first?.hasPrefix("edited       lab  port 9091") == true)
+    }
+
+    @Test func itemsByName() {
+        var mine = config
+        mine.networks["home"] = .wifi("Home")
+        let sync = ProfilesSync(reference: config, mine: mine, disk: config)
+        let found = ControlReplies.items(profiles: ["lab"], networks: ["home"], in: sync)
+        #expect(found.unknown == nil && found.items.map(\.name) == ["lab", "network home"])
+        #expect(ControlReplies.items(profiles: ["nope"], networks: [], in: sync).unknown == .unknownProfile("nope"))
+        #expect(ControlReplies.items(profiles: [], networks: ["nope"], in: sync).unknown?.exitCode == ControlExit.usage)
+        let each = ControlReplies.each(found.items, verb: "saved") { $0 == .network("home") ? "Not saved: x" : nil }
+        #expect(each == ControlResponse(exitCode: ControlExit.failed, output: ["profiles.json: lab saved"],
+                                        errors: ["Not saved: x"]))
     }
 
     @Test func configAndOutcome() {

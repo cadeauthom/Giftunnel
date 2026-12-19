@@ -14,9 +14,9 @@ import Testing
         after.networks["cafe"] = .wifi("Cafe Wi-Fi")
         after.networks["home"] = .router("00:00:5e:00:53:02")
         #expect(ConfigDiff.lines(from: before, to: after) == [
-            "- network old",
-            "+ network cafe = Wi-Fi \"Cafe Wi-Fi\", any router",
-            "~ network home = router 00:00:5e:00:53:02  (was router 00:00:5e:00:53:01)",
+            "new          network cafe = Wi-Fi \"Cafe Wi-Fi\", any router",
+            "edited       network home = router 00:00:5e:00:53:02  (in use: router 00:00:5e:00:53:01)",
+            "deleted      network old",
         ])
     }
 

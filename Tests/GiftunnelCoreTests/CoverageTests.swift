@@ -427,12 +427,15 @@ import Testing
         #expect(ControlArguments.parse(["help", "nope"]) == .usage("giftunnel help: unknown command \"nope\" (giftunnel help)"))
         let save = CommandTable.help("save") ?? ""
         #expect(save.hasPrefix("giftunnel save — write the pending changes"))
-        #expect(save.contains("  save [--overwrite]") && save.hasSuffix("Options: --overwrite"))
+        #expect(save.contains("  save [--overwrite]") && save.hasSuffix("Options: --overwrite --network"))
         #expect(CommandTable.help("nope") == nil)
     }
 
     @Test func usageLines() {
-        #expect(CommandTable.usage("save") == "usage: giftunnel save [--overwrite]")
+        #expect(CommandTable.usage("save") == """
+            usage: giftunnel save [--overwrite]
+                   giftunnel save <profile>… [--network <network>]…
+            """)
         #expect(CommandTable.usage("status") == """
             usage: giftunnel status [--active] [--port <port>] [--names | --json]
                    giftunnel status <profile> [--json | --state]

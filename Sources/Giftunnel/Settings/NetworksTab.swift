@@ -29,6 +29,25 @@ struct NetworksTab: View {
             ForEach(names, id: \.self) { name in
                 if let network = draft.config.networks[name] { row(name, network) }
             }
+            ForEach(draft.sync.networks.filter { $0.mine == nil }, id: \.name) { entry in
+                Section {
+                    LabeledContent {
+                        Text((entry.disk ?? entry.reference).map(ConfigDiff.describe) ?? "")
+                            .foregroundStyle(.secondary)
+                    } label: {
+                        HStack {
+                            Label(entry.name, systemImage: NetworkSymbol.of(entry.disk ?? entry.reference))
+                                .font(.headline).strikethrough(entry.status == .deletedHere)
+                            if let status = entry.status { SyncStatusBadge(status: status) }
+                        }
+                    }
+                    HStack {
+                        Spacer()
+                        SyncItemButtons(model: model, item: .network(entry.name), status: entry.status,
+                                        diskReadable: draft.disk != nil, noun: "Network")
+                    }
+                }
+            }
             Section {
                 HStack {
                     Button("Add a network…", systemImage: NetworkSymbol.wifi) {
@@ -83,7 +102,10 @@ struct NetworksTab: View {
                     }
                 }
             } label: {
-                Label(name, systemImage: NetworkSymbol.of(network)).font(.headline)
+                HStack {
+                    Label(name, systemImage: NetworkSymbol.of(network)).font(.headline)
+                    if let status = draft.sync.network(named: name)?.status { SyncStatusBadge(status: status) }
+                }
             }
             if network.isWiFi {
                 LabeledContent("Wi-Fi, any router") {
@@ -113,6 +135,10 @@ struct NetworksTab: View {
                     .foregroundStyle(uses.isEmpty ? .secondary : .primary)
             }
             HStack {
+                if let status = draft.sync.network(named: name)?.status {
+                    SyncItemButtons(model: model, item: .network(name), status: status,
+                                    diskReadable: draft.disk != nil, noun: "Network")
+                }
                 Spacer()
                 Button("Forget…", role: .destructive) { draft.networkToForget = name }
             }

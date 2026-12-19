@@ -2,40 +2,56 @@ import Foundation
 
 /// Pending changes between the active config and the draft (`giftunnel diff`).
 public enum ConfigDiff {
+    /// The pending changes (no disk status): `giftunnel diff` without the file.
     public static func lines(from original: Config, to draft: Config) -> [String] {
+        lines(ProfilesSync(reference: original, mine: draft, disk: nil)) + generalLines(from: original, to: draft)
+    }
+
+    /// The statuses of profiles.json (§8.3), one line each: the status word, the name,
+    /// the version that matters (and the one in use).
+    public static func lines(_ sync: ProfilesSync) -> [String] {
         var lines: [String] = []
-        let names = Set(original.profiles.map(\.name))
-        let draftNames = Set(draft.profiles.map(\.name))
-        for profile in original.profiles where !draftNames.contains(profile.name) {
-            lines.append("- \(profile.name)")
-        }
-        for profile in draft.profiles {
-            guard names.contains(profile.name) else {
-                lines.append("+ \(profile.name) " + describe(profile))
-                continue
-            }
-            let before = original.profiles.first { $0.name == profile.name }!
-            if before != profile {
-                lines.append("~ \(profile.name) " + describe(profile) + "  (was " + describe(before) + ")")
-            }
-        }
-        if draft.profiles.map(\.name) != original.profiles.map(\.name).filter(draftNames.contains),
-           names == draftNames {
-            lines.append("~ profile order: " + draft.profiles.map(\.name).joined(separator: ", "))
-        }
-        for name in original.networkNames where draft.networks[name] == nil {
-            lines.append("- network \(name)")
-        }
-        for name in draft.networkNames {
-            let network = draft.networks[name]!
-            guard let before = original.networks[name] else {
-                lines.append("+ network \(name) = " + describe(network))
-                continue
-            }
-            if before != network {
-                lines.append("~ network \(name) = " + describe(network) + "  (was " + describe(before) + ")")
+        func word(_ status: ProfilesSync.Status) -> String { ControlOutput.pad(status.rawValue, 12) + " " }
+        func inUse(_ p: Config.Profile?) -> String { p.map { "  (in use: " + describe($0) + ")" } ?? "" }
+        for entry in sync.profiles {
+            guard let status = entry.status else { continue }
+            let name = word(status) + entry.name
+            switch status {
+            case .editedHere: lines.append(name + "  " + describe(entry.mine!) + inUse(entry.reference))
+            case .newHere: lines.append(name + "  " + describe(entry.mine!))
+            case .deletedHere, .deletedOnDisk: lines.append(name)
+            case .changedOnDisk:
+                let renamed = entry.disk!.name != entry.name ? " (named \(entry.disk!.name) in the file)" : ""
+                lines.append(name + renamed + "  " + describe(entry.disk!) + inUse(entry.reference))
+            case .onlyOnDisk: lines.append(name + "  " + describe(entry.disk!))
+            case .conflict:
+                lines.append(name + "  here: " + (entry.mine.map(describe) ?? "deleted")
+                             + "  disk: " + (entry.disk.map(describe) ?? "deleted"))
             }
         }
+        if sync.orderChanged {
+            lines.append(ControlOutput.pad("order", 12) + " " + sync.mine.profiles.map(\.name).joined(separator: ", "))
+        }
+        for entry in sync.networks {
+            guard let status = entry.status else { continue }
+            let name = word(status) + "network " + entry.name
+            let shown: Config.Network? = status.isOnDisk ? entry.disk : entry.mine
+            switch status {
+            case .conflict:
+                lines.append(name + "  here: " + (entry.mine.map(describe) ?? "deleted")
+                             + "  disk: " + (entry.disk.map(describe) ?? "deleted"))
+            default:
+                lines.append(name + (shown.map { " = " + describe($0) } ?? "")
+                             + (status == .editedHere || status == .changedOnDisk
+                                ? "  (in use: " + describe(entry.reference!) + ")" : ""))
+            }
+        }
+        return lines
+    }
+
+    /// The pending changes of config.json.
+    public static func generalLines(from original: Config, to draft: Config) -> [String] {
+        var lines: [String] = []
         for (section, a, b) in [("defaults", fields(original.defaults), fields(draft.defaults)),
                                 ("logs", fields(original.logs), fields(draft.logs)),
                                 ("cutOn", fields(original.cutOn), fields(draft.cutOn)),

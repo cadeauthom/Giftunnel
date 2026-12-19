@@ -14,7 +14,16 @@ final class SettingsDraft {
         set { pending.config = newValue }
     }
     /// Selected profile (index in `config.profiles`).
-    var selection: Int?
+    var selection: Int? {
+        didSet { if selection != nil { otherSelection = nil } }
+    }
+    /// Selected row of a profile that is not pending (deleted here, or only in the
+    /// file): its `ProfilesSync` key.
+    var otherSelection: String? {
+        didSet { if otherSelection != nil { selection = nil } }
+    }
+    /// profiles.json as on disk (nil: invalid), read by the app model when it changes.
+    var disk: Config?
     var aliases: [String] = []
     /// `Host` aliases of each candidate `configFile`, read when first shown; forgotten when
     /// the window opens (the files may have changed).
@@ -50,8 +59,29 @@ final class SettingsDraft {
     var saveError: String?
     /// Files edited on disk since they were read (updated by the app model).
     var changedOnDisk: Set<ConfigFile> = []
-    /// Files invalid on disk (a Reload or Merge failed): Save replaces them (Overwrite).
+    /// Files invalid on disk (a Reload failed): Save replaces them (Overwrite).
     var invalidOnDisk: Set<ConfigFile> = []
+    /// Reload All waits for its confirmation (pending profile changes would be lost).
+    var confirmReloadAll = false
+
+    /// The three versions of profiles.json (§8.3); computed again when one changes.
+    var sync: ProfilesSync {
+        if let memo = syncMemo, memo.reference == original, memo.mine == config, memo.disk == disk { return memo }
+        let sync = pending.sync(disk: disk)
+        syncMemo = sync
+        return sync
+    }
+    @ObservationIgnored private var syncMemo: ProfilesSync?
+
+    /// The status of pending profile `index`.
+    func status(ofProfile index: Int) -> ProfilesSync.ProfileEntry? {
+        guard config.profiles.indices.contains(index) else { return nil }
+        let id = config.profiles[index].id
+        return sync.profiles.first { $0.mine?.id == id }
+    }
+
+    /// The rows of profiles that are not pending: deleted here, or only in the file.
+    var otherProfiles: [ProfilesSync.ProfileEntry] { sync.profiles.filter { $0.mine == nil } }
 
     /// The draft's part of `file` differs from the active one.
     func isDirty(_ file: ConfigFile) -> Bool { pending.isDirty(file) }
@@ -87,9 +117,15 @@ final class SettingsDraft {
     /// Issues of the draft that concern `file`.
     func issues(_ file: ConfigFile) -> [ConfigIssue] { config.issues(of: file) }
 
-    /// After the pending profiles changed under the selection (reload, merge, save):
-    /// keeps it when it still exists.
+    /// After the pending profiles changed under the selection (reload, save): keeps it
+    /// when it still exists.
     func keepSelection() {
+        if let key = otherSelection, sync.entry(key: key)?.mine != nil || sync.entry(key: key) == nil {
+            let id = sync.entry(key: key)?.mine?.id
+            otherSelection = nil
+            selection = config.profiles.firstIndex { $0.id == id }
+        }
+        if otherSelection != nil { return }
         if let selection, !config.profiles.indices.contains(selection) {
             self.selection = config.profiles.isEmpty ? nil : 0
         } else if selection == nil, !config.profiles.isEmpty {

@@ -20,8 +20,9 @@ public enum ControlCommand: Codable, Equatable, Sendable {
     /// `stop-all`, `restart-all`, `dismiss-all`.
     case all(GlobalAction)
     /// `reload [profiles|general]`: reads the file(s) again (nil: both); their pending
-    /// changes are dropped.
-    case reload(ConfigFile?)
+    /// changes are dropped. `reload profiles <profile>… [--network <name>]…`: those only
+    /// (Reload Profile).
+    case reload(ConfigFile?, profiles: [String] = [], networks: [String] = [])
     case settings
     case quit
     /// `__uninstall` (make uninstall): launch at login off, then quit.
@@ -34,14 +35,12 @@ public enum ControlCommand: Codable, Equatable, Sendable {
     /// `to`: nil = `profiles/<profile>.json` next to the config files, else an absolute
     /// path (made absolute by the command line).
     case export(profile: String, to: String?, replace: Bool)
-    /// `diff`, `save [--overwrite]`, `drop` (every pending change).
+    /// `diff`: the statuses of profiles.json (§8.3) and the pending changes of config.json.
     case diff
-    /// `overwrite`: also replaces a file changed or invalid on disk.
-    case save(overwrite: Bool)
-    case drop
-    /// `merge`: profiles.json read again, the pending changes keep theirs plus what the
-    /// file adds (the window's Merge).
-    case merge
+    /// `save [--overwrite]`: Save All (`overwrite`: also replaces a file changed or
+    /// invalid on disk with the pending changes). `save <profile>… [--network <name>]…`:
+    /// those only (Save Profile).
+    case save(overwrite: Bool, profiles: [String] = [], networks: [String] = [])
     /// `config [<key> [<value>]]`: the settings of config.json in the pending changes
     /// (all, one, or set one).
     case config(key: String?, value: String?)

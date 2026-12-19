@@ -73,7 +73,7 @@ public enum ControlArguments {
         "status": parseStatus,
         "stop-all": parseGlobal, "restart-all": parseGlobal, "dismiss-all": parseGlobal,
         "save": parseSave,
-        "diff": parseNoArgument, "drop": parseNoArgument, "merge": parseNoArgument, "settings": parseNoArgument,
+        "diff": parseNoArgument, "settings": parseNoArgument,
         "config": parseConfig,
         "launch-at-login": parseLaunchAtLogin,
         "duplicate": parseDuplicate,
@@ -165,17 +165,20 @@ public enum ControlArguments {
         return .remote(.all(action), launch: true)
     }
 
-    /// `save [--overwrite]`.
+    /// `save [--overwrite]`, `save <profile>… [--network <name>]…`.
     @Sendable private static func parseSave(_ name: String, _ arguments: [String]) -> ControlInvocation {
         var rest = arguments
         let overwrite = take(&rest, "--overwrite")
-        guard rest.isEmpty else { return .usage(CommandTable.usage(name)) }
-        return .remote(.save(overwrite: overwrite), launch: true)
+        let networks = values(&rest, "--network")
+        guard !rest.contains(where: { $0.hasPrefix("-") }), !overwrite || (rest.isEmpty && networks.isEmpty) else {
+            return .usage(CommandTable.usage(name))
+        }
+        return .remote(.save(overwrite: overwrite, profiles: rest, networks: networks), launch: true)
     }
 
-    /// `diff`, `drop`, `merge`, `settings`.
+    /// `diff`, `settings`.
     @Sendable private static func parseNoArgument(_ name: String, _ rest: [String]) -> ControlInvocation {
-        let commands: [String: ControlCommand] = ["diff": .diff, "drop": .drop, "merge": .merge, "settings": .settings]
+        let commands: [String: ControlCommand] = ["diff": .diff, "settings": .settings]
         guard rest.isEmpty, let command = commands[name] else { return .usage(CommandTable.usage(name)) }
         return .remote(command, launch: true)
     }
@@ -202,12 +205,18 @@ public enum ControlArguments {
         return edit(.duplicate(rest[0], rename: rename))
     }
 
-    /// `reload [profiles|general]`.
-    @Sendable private static func parseReload(_ name: String, _ rest: [String]) -> ControlInvocation {
-        guard rest.count <= 1 else { return .usage(CommandTable.usage(name)) }
-        guard let file = rest.first else { return .remote(.reload(nil), launch: true) }
-        guard let chosen = ConfigFile(rawValue: file) else { return .usage(CommandTable.usage(name)) }
-        return .remote(.reload(chosen), launch: true)
+    /// `reload [profiles [<profile>…] [--network <name>]… | general]`.
+    @Sendable private static func parseReload(_ name: String, _ arguments: [String]) -> ControlInvocation {
+        var rest = arguments
+        let networks = values(&rest, "--network")
+        guard let file = rest.first else {
+            return networks.isEmpty ? .remote(.reload(nil), launch: true) : .usage(CommandTable.usage(name))
+        }
+        guard let chosen = ConfigFile(rawValue: file), !rest.dropFirst().contains(where: { $0.hasPrefix("-") }),
+              chosen == .profiles || (rest.count == 1 && networks.isEmpty) else {
+            return .usage(CommandTable.usage(name))
+        }
+        return .remote(.reload(chosen, profiles: Array(rest.dropFirst()), networks: networks), launch: true)
     }
 
     @Sendable private static func parseQuit(_ name: String, _ rest: [String]) -> ControlInvocation {
@@ -446,6 +455,13 @@ public enum ControlArguments {
     }
 
     /// Removes `option value` from `arguments` and returns the value.
+    /// Every value of a repeated option.
+    private static func values(_ arguments: inout [String], _ option: String) -> [String] {
+        var found: [String] = []
+        while let v = value(&arguments, option) { found.append(v) }
+        return found
+    }
+
     private static func value(_ arguments: inout [String], _ option: String) -> String? {
         guard let i = arguments.firstIndex(of: option), i + 1 < arguments.count else { return nil }
         let v = arguments[i + 1]

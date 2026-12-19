@@ -6,8 +6,10 @@ import Foundation
 /// - The app works on the config read at launch (or at the last reload / save of each
 ///   file). Nothing is applied by itself.
 /// - Both files are watched: an edit on disk is only flagged (`changedOnDisk(_:)`); it
-///   applies on `load(_:)`. Saving a file that changed on disk needs `overwrite`
-///   (no merge here: the Settings window merges profiles itself). Saving
+///   applies on `load(_:)`. Saving a file that changed on disk needs `overwrite`;
+///   `saveProfiles` instead reads profiles.json again and writes what `ProfilesSync`
+///   computes from it (Save All, Save Profile), `adoptProfiles` takes part of it in use
+///   (Reload Profile): the profiles in use may then differ from the file. Saving
 ///   `profiles.json` is refused while it is invalid on disk.
 /// - `$schema` of each file is kept as read and written back on save.
 /// - Missing file → created with defaults (no profile) and its `$schema` (`ConfigFile.schemaURL`).
@@ -45,13 +47,22 @@ public final class ConfigStore: @unchecked Sendable {
     private var _config = Config()
     private var errors: [ConfigFile: ConfigError] = [:]
     private var lastData: [ConfigFile: Data] = [:] {
-        didSet { checkedStamps = [:] }
+        didSet {
+            checkedStamps = [:]
+            seenData = lastData
+        }
     }
     /// Size, dates and inode of each file at the last `checkForChange` that read it: an
     /// event of the folder (`.DS_Store`, backups…) leaves them as they were, so the files
     /// are not read again.
     private var checkedStamps: [ConfigFile: FileStamp] = [:]
     private var changed: Set<ConfigFile> = []
+    /// The profiles in use differ from those of profiles.json as last written or read
+    /// (after a Save Profile or a Reload Profile): flagged as changed on disk.
+    private var profilesDiverged = false
+    /// Content of each file at the last `checkForChange`: a new content is reported even
+    /// when the flag stays set (the Settings window shows the file's profiles).
+    private var seenData: [ConfigFile: Data] = [:]
     /// `$schema` of each file as last read.
     private var schemas: [ConfigFile: String] = [:]
 
@@ -99,6 +110,46 @@ public final class ConfigStore: @unchecked Sendable {
         lock.withLock { loadLocked(file) }
     }
 
+    /// profiles.json as on disk now: nil when unreadable or invalid; a missing file has
+    /// no profile.
+    public func profilesOnDisk() -> Config? {
+        lock.withLock { readProfilesLocked() }
+    }
+
+    /// Save All, Save Profile or Save of a network: profiles.json is read now, `make`
+    /// returns the file to write and the profiles part to use (from the file's content,
+    /// nil when invalid; throwing refuses). Both are validated; the file is written
+    /// atomically.
+    public func saveProfiles(_ make: (Config?) throws -> (file: Config, inUse: Config)) throws {
+        try lock.withLock {
+            let made = try make(readProfilesLocked())
+            let file = made.file.clearingAutomaticNames(), inUse = made.inUse.clearingAutomaticNames()
+            for config in [file, inUse] {
+                let issues = config.issues(of: .profiles, homeDirectory: homeDirectory)
+                guard issues.isEmpty else { throw SaveError.invalidConfig(ConfigError(issues: issues)) }
+            }
+            let data = try file.encoded(as: .profiles, schema: schemas[.profiles] ?? ConfigFile.profiles.schemaURL)
+            try write(data, to: url(.profiles))
+            _config.takeProfilesPart(of: inUse)
+            errors[.profiles] = nil
+            lastData[.profiles] = data
+            profilesDiverged = !Self.sameProfilesPart(file, inUse)
+            updateChangedLocked(.profiles)
+        }
+    }
+
+    /// Reload Profile or of a network: `inUse` (the profiles part, taken from the file
+    /// read with `profilesOnDisk`) becomes active; nothing is written.
+    public func adoptProfiles(_ inUse: Config) {
+        lock.withLock {
+            _config.takeProfilesPart(of: inUse.clearingAutomaticNames())
+            let data = try? Data(contentsOf: url(.profiles))
+            if let data { lastData[.profiles] = data }
+            profilesDiverged = readProfilesLocked().map { !Self.sameProfilesPart($0, _config) } ?? true
+            updateChangedLocked(.profiles)
+        }
+    }
+
     /// Validates and writes `file`'s part of `config`, which becomes active. A file
     /// edited on disk since it was read, or invalid on disk, is only replaced with
     /// `overwrite`.
@@ -113,6 +164,7 @@ public final class ConfigStore: @unchecked Sendable {
             merge(config.clearingAutomaticNames(), from: file)
             errors[file] = nil
             lastData[file] = data
+            if file == .profiles { profilesDiverged = false }
             changed.remove(file)
         }
     }
@@ -190,8 +242,8 @@ public final class ConfigStore: @unchecked Sendable {
     }
 
     /// Updates `changedOnDisk(_:)` of both files from their content. True when a flag
-    /// flipped. The watcher calls it; so does `giftunnel save --overwrite` (the
-    /// watcher's check may not have run yet).
+    /// flipped or a file's content changed. The watcher calls it; so does `giftunnel
+    /// save` (the watcher's check may not have run yet).
     @discardableResult
     public func checkForChange() -> Bool {
         lock.withLock {
@@ -199,8 +251,13 @@ public final class ConfigStore: @unchecked Sendable {
             for file in ConfigFile.allCases {
                 let stamp = FileStamp(path: url(file).path)
                 if let stamp, checkedStamps[file] == stamp { continue }
-                let now = (try? Data(contentsOf: url(file))) != lastData[file]
+                let data = try? Data(contentsOf: url(file))
                 checkedStamps[file] = stamp
+                if data != seenData[file] {
+                    if seenData[file] != nil || data != lastData[file] { flipped = true }
+                    seenData[file] = data
+                }
+                let now = differsLocked(file, data)
                 if now != changed.contains(file) {
                     if now { changed.insert(file) } else { changed.remove(file) }
                     flipped = true
@@ -212,15 +269,42 @@ public final class ConfigStore: @unchecked Sendable {
 
     /// Like `checkForChange` for one file, at save time (the watcher may not have run yet).
     private func isChangedLocked(_ file: ConfigFile) -> Bool {
-        let now = (try? Data(contentsOf: url(file))) != lastData[file]
-        if now { changed.insert(file) } else { changed.remove(file) }
-        return now
+        updateChangedLocked(file)
+        return changed.contains(file)
+    }
+
+    private func updateChangedLocked(_ file: ConfigFile) {
+        let data = try? Data(contentsOf: url(file))
+        seenData[file] = data
+        if differsLocked(file, data) { changed.insert(file) } else { changed.remove(file) }
+    }
+
+    /// The file differs from what was last read or written, or (profiles.json) its
+    /// profiles from those in use.
+    private func differsLocked(_ file: ConfigFile, _ data: Data?) -> Bool {
+        data != lastData[file] || (file == .profiles && profilesDiverged)
+    }
+
+    private func readProfilesLocked() -> Config? {
+        do {
+            let data = try Data(contentsOf: url(.profiles))
+            return try Config.parse(data, as: .profiles, homeDirectory: homeDirectory)
+        } catch CocoaError.fileReadNoSuchFile {
+            return Config()
+        } catch {
+            return nil
+        }
+    }
+
+    private static func sameProfilesPart(_ a: Config, _ b: Config) -> Bool {
+        a.profiles == b.profiles && a.networks == b.networks
     }
 
     // MARK: Private (lock held)
 
     private func loadLocked(_ file: ConfigFile) -> LoadOutcome {
         changed.remove(file)
+        if file == .profiles { profilesDiverged = false }
         let fileURL = url(file)
         let data: Data
         do {

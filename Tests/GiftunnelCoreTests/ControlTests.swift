@@ -104,19 +104,21 @@ import Testing
         #expect(parse("update frontdoor host gw --remove --no-config-file") == .usage("giftunnel update: --remove takes no other option"))
         #expect(parse("update frontdoor host gw --remove") == .remote(.edit(.hostRemove(.profile("frontdoor"), host: "gw")), launch: true))
         #expect(parse("update frontdoor --delete") == .remote(.edit(.delete("frontdoor")), launch: true))
-        // diff / save / drop are commands of their own (user 2026-12-02): a profile may
-        // be named save.
+        // diff / save are commands of their own (user 2026-12-02): a profile may be named save.
         #expect(parse("diff") == .remote(.diff, launch: true))
         #expect(parse("save") == .remote(.save(overwrite: false), launch: true))
         #expect(parse("save --overwrite") == .remote(.save(overwrite: true), launch: true))
-        #expect(parse("merge") == .remote(.merge, launch: true))
+        #expect(parse("save lab --network home frontdoor --network cafe")
+                == .remote(.save(overwrite: false, profiles: ["lab", "frontdoor"], networks: ["home", "cafe"]), launch: true))
         #expect(parse("reload") == .remote(.reload(nil), launch: true))
         #expect(parse("reload profiles") == .remote(.reload(.profiles), launch: true))
         #expect(parse("reload general") == .remote(.reload(.general), launch: true))
-        for bad in ["reload x", "reload profiles general", "merge x", "save x"] {
+        #expect(parse("reload profiles lab --network home")
+                == .remote(.reload(.profiles, profiles: ["lab"], networks: ["home"]), launch: true))
+        for bad in ["reload x", "reload general lab", "reload --network home", "merge", "drop", "save x --overwrite",
+                    "reload general --network home"] {
             guard case .usage = parse(bad) else { Issue.record("\(bad) should be a usage error"); continue }
         }
-        #expect(parse("drop") == .remote(.drop, launch: true))
         #expect(parse("update save --port 8090") == .remote(.edit(.set(.profile("save"), ProfileChanges(port: 8090))), launch: true))
         #expect(parse("save --force") == .usage("giftunnel save: unknown option --force (giftunnel help)"))
         for bad in ["update", "update frontdoor", "update --port 1", "update frontdoor --delete --port 1",
@@ -313,9 +315,9 @@ import Testing
         b.profiles.append(Config.Profile(name: "new", port: 8082, candidates: []))
         b.logs.maxLines = 300
         let lines = ConfigDiff.lines(from: a, to: b)
-        #expect(lines.contains("- lab"))
-        #expect(lines.contains("+ new port 8082, no host"))
-        #expect(lines.contains("~ frontdoor port 9000, hosts frontdoor  (was port 8080, hosts frontdoor)"))
+        #expect(lines.contains("deleted      lab"))
+        #expect(lines.contains("new          new  port 8082, no host"))
+        #expect(lines.contains("edited       frontdoor  port 9000, hosts frontdoor  (in use: port 8080, hosts frontdoor)"))
         #expect(lines.contains("~ logs.maxLines: 2000 → 300"))
         #expect(ConfigDiff.lines(from: a, to: a).isEmpty)
     }

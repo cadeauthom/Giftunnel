@@ -44,17 +44,20 @@ public struct PendingChanges: Equatable, Sendable {
         }
     }
 
-    /// Merge (§8.3): `disk` (profiles.json just read) becomes the part in use, and the
-    /// pending changes keep theirs plus the networks and profiles of `disk` that differ
-    /// (`Config.mergingProfilesPart`). Returns the number of profiles added.
-    @discardableResult
-    public mutating func merge(disk: Config) -> Int {
-        let mine = config
-        take(.profiles, from: disk)
-        let merged = mine.mergingProfilesPart(of: disk)  // keeps the automatic names of mine
-        config.profiles = merged.profiles
-        config.networks = merged.networks
-        return config.profiles.count - mine.profiles.count
+    /// The three versions of profiles.json (§8.3), with `disk` its content (nil: invalid).
+    public func sync(disk: Config?) -> ProfilesSync {
+        ProfilesSync(reference: original, mine: config, disk: disk)
+    }
+
+    /// After Save Profile: the profiles part in use is `inUse`; the pending changes stay.
+    public mutating func takeReference(_ inUse: Config) {
+        original.takeProfilesPart(of: inUse)
+    }
+
+    /// After Reload Profile: `mine` pending, `inUse` in use (profiles parts).
+    public mutating func takeProfiles(mine: Config, inUse: Config) {
+        config.takeProfilesPart(of: mine)
+        original.takeProfilesPart(of: inUse)
     }
 
     /// "+": a new profile with an empty host, at the end. Returns its index.
@@ -84,7 +87,7 @@ public struct PendingChanges: Equatable, Sendable {
     }
 }
 
-/// Reload, Merge and Save of the config files (Settings window and command line,
+/// Reload and Save of the config files (Settings window and command line,
 /// ARCHITECTURE §8.3, §12): the store, the pending changes and the log. Applying the
 /// config in use (tunnels, shortcut, log folder) stays with the caller.
 public enum ConfigSession {
@@ -126,24 +129,92 @@ public enum ConfigSession {
         return outcome
     }
 
-    /// Merge of profiles.json: read again, the pending changes keep theirs plus what the
-    /// file adds. Nothing is written. Returns the profiles added, or why it failed (the
-    /// file is invalid: the pending changes are left as they were).
-    public static func merge(store: ConfigStore, pending: inout PendingChanges,
-                             caller: Caller, log: LogSink) -> Result<Int, MergeError> {
-        let outcome = store.load(.profiles)
-        logLoad(.profiles, outcome, store: store, from: caller.logSource, log: log)
-        if case .invalid(let error) = outcome {
-            return .failure(MergeError(message: "profiles.json is invalid on disk (\(error.issues.first?.description ?? ""))"))
-        }
-        let added = pending.merge(disk: store.config)
-        log.log(.info, .system, "profiles.json merged: \(added) profile(s) from the file added, not saved yet",
-                from: caller.logSource)
-        return .success(added)
+    /// One profile or network of profiles.json, for Save / Reload of it alone.
+    public enum Item: Equatable, Sendable {
+        /// A profile, by its `ProfilesSync` key.
+        case profile(key: String)
+        case network(String)
     }
 
-    public struct MergeError: Error, Equatable {
-        public let message: String
+    /// Save All of profiles.json (§8.3): read again, the pending version of what changed
+    /// here, the file's of what changed there; refused while a conflict is left or the
+    /// file is invalid (Overwrite: `save(.profiles, overwrite: true)`). Returns why it
+    /// was not saved, nil when saved.
+    public static func saveAll(store: ConfigStore, pending: inout PendingChanges, caller: Caller,
+                               log: LogSink) -> String? {
+        let reference = pending.original, mine = pending.config
+        do {
+            try store.saveProfiles { disk in
+                guard let disk else { throw ConfigStore.SaveError.fileIsInvalid }
+                let saved = try ProfilesSync(reference: reference, mine: mine, disk: disk).savingAll()
+                return (saved, saved)
+            }
+        } catch {
+            return refused(error, caller: caller, log: log)
+        }
+        log.log(.info, .system, "profiles.json saved", from: caller.logSource)
+        pending.take(.profiles, from: store.config)
+        return nil
+    }
+
+    /// Save Profile, or of a network: profiles.json read again gets the pending version
+    /// of `item` only (with the networks a profile uses); in use: that item only.
+    public static func save(_ item: Item, store: ConfigStore, pending: inout PendingChanges, caller: Caller,
+                            log: LogSink) -> String? {
+        let reference = pending.original, mine = pending.config
+        var name = ""
+        do {
+            try store.saveProfiles { disk in
+                guard let disk else { throw ConfigStore.SaveError.fileIsInvalid }
+                let sync = ProfilesSync(reference: reference, mine: mine, disk: disk)
+                switch item {
+                case .profile(let key):
+                    name = sync.entry(key: key)?.name ?? ""
+                    return try sync.savingProfile(key: key)
+                case .network(let network):
+                    name = "network " + network
+                    return try sync.savingNetwork(network)
+                }
+            }
+        } catch {
+            return refused(error, caller: caller, log: log)
+        }
+        log.log(.info, .system, "profiles.json: \(name) saved", from: caller.logSource)
+        pending.takeReference(store.config)
+        return nil
+    }
+
+    /// Reload Profile, or of a network: the version of profiles.json on disk of `item`
+    /// replaces the pending one and the one in use. Returns why not, nil when done.
+    public static func reload(_ item: Item, store: ConfigStore, pending: inout PendingChanges, caller: Caller,
+                              log: LogSink) -> String? {
+        let sync = pending.sync(disk: store.profilesOnDisk())
+        let name: String
+        let result: (mine: Config, inUse: Config)
+        do {
+            switch item {
+            case .profile(let key):
+                name = sync.entry(key: key)?.name ?? ""
+                result = try sync.reloadingProfile(key: key)
+            case .network(let network):
+                name = "network " + network
+                result = try sync.reloadingNetwork(network)
+            }
+        } catch let error as ProfilesSync.Refusal {
+            return "Not reloaded: \(error.message)"
+        } catch {
+            return "Not reloaded: \(error)"
+        }
+        store.adoptProfiles(result.inUse)
+        pending.takeProfiles(mine: result.mine, inUse: store.config)
+        log.log(.info, .system, "profiles.json: \(name) reloaded", from: caller.logSource)
+        return nil
+    }
+
+    private static func refused(_ error: Error, caller: Caller, log: LogSink) -> String {
+        let reason = (error as? ProfilesSync.Refusal)?.message ?? describe(error, .profiles, caller: caller)
+        log.log(.error, .system, "profiles.json not saved: \(reason)", from: caller.logSource)
+        return "Not saved: \(reason)"
     }
 
     /// Save (`overwrite`: Overwrite, `save --overwrite`): writes `file` from the pending
@@ -178,18 +249,16 @@ public enum ConfigSession {
         let cli = caller == .commandLine
         switch error {
         case ConfigStore.SaveError.fileIsInvalid where cli:
-            return "\(file.fileName) is invalid on disk: fix it, or giftunnel save --overwrite"
+            return "\(file.fileName) is invalid on disk: fix it, giftunnel reload, or giftunnel save --overwrite"
         case ConfigStore.SaveError.fileIsInvalid:
-            return "\(file.fileName) is invalid on disk, fix it or Reload first"
+            return "\(file.fileName) is invalid on disk: fix it, Reload All, or Overwrite"
         case ConfigStore.SaveError.invalidConfig(let e):
             return e.description
         case ConfigStore.SaveError.fileChangedOnDisk where cli:
-            return "\(file.fileName) has just changed on disk: giftunnel save --overwrite (replaces it), "
-                + (file == .profiles ? "giftunnel merge (adds its changes to yours) or " : "")
-                + "giftunnel reload (drops your pending changes of it)"
+            return "\(file.fileName) has just changed on disk: giftunnel save --overwrite (replaces it) "
+                + "or giftunnel reload (drops your pending changes of it)"
         case ConfigStore.SaveError.fileChangedOnDisk:
-            return "\(file.fileName) has just changed on disk: choose Overwrite, Reload"
-                + (file == .profiles ? " or Merge" : "")
+            return "\(file.fileName) has just changed on disk: choose Overwrite or Reload"
         default:
             return error.localizedDescription
         }

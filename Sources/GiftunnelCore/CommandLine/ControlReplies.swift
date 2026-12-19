@@ -98,19 +98,6 @@ public enum ControlReplies {
         return ControlResponse(exitCode: errors.isEmpty ? ControlExit.ok : ControlExit.failed, output: output, errors: errors)
     }
 
-    /// `merge`: `mine`, the names of the pending profiles before; `inUse` and `merged`,
-    /// the config in use (the file) and the pending changes after.
-    public static func merged(mine: Set<String>, inUse: Config, merged: Config, hasUnsavedChanges: Bool) -> ControlResponse {
-        // The file's versions of profiles changed on both sides: neither yours nor in use.
-        let inUseNames = Set(inUse.profiles.map(\.name))
-        let added = merged.profiles.filter { !mine.contains($0.name) && !inUseNames.contains($0.name) }.count
-        // The file is now the config in use: its new profiles are no pending change; the
-        // diff shows yours, and the file's versions of the profiles you changed (renamed -disk).
-        return ControlResponse(output: ["profiles.json merged: the file is in use, your pending changes kept"
-                                        + (added > 0 ? " plus the file's version of \(added) profile(s) you changed, renamed -disk" : "")
-                                        + (hasUnsavedChanges ? " (giftunnel diff, then giftunnel save)" : "")])
-    }
-
     /// `save [--overwrite]`: the files to write, in order. With `overwrite`, a file changed
     /// or invalid on disk is written back too (the window's Overwrite), even without
     /// pending changes.
@@ -133,16 +120,42 @@ public enum ControlReplies {
         return ControlResponse(output: output)
     }
 
-    /// `drop`: `had`, there were pending changes.
-    public static func dropped(had: Bool) -> ControlResponse {
-        ControlResponse(output: [had ? "pending changes dropped" : "no pending change"])
-    }
-
-    /// `diff`: the pending changes, then the problems they have.
-    public static func diff(from original: Config, to config: Config) -> ControlResponse {
-        let lines = ConfigDiff.lines(from: original, to: config)
+    /// `diff`: the statuses of profiles.json (`sync`), the pending changes of
+    /// config.json, then the problems of the pending changes.
+    public static func diff(_ sync: ProfilesSync, from original: Config, to config: Config) -> ControlResponse {
+        let lines = ConfigDiff.lines(sync) + ConfigDiff.generalLines(from: original, to: config)
         let issues = ConfigFile.allCases.flatMap { config.issues(of: $0) }
         return ControlResponse(output: lines.isEmpty ? ["no pending change"] : lines, errors: issues.map { "problem: \($0)" })
+    }
+
+    /// `save <profile>…` / `reload profiles <profile>…`: the items of `sync` named
+    /// (profiles, then networks with `--network`), or the answer to the first unknown name.
+    public static func items(profiles: [String], networks: [String], in sync: ProfilesSync)
+        -> (items: [(name: String, item: ConfigSession.Item)], unknown: ControlResponse?) {
+        var items: [(name: String, item: ConfigSession.Item)] = []
+        for name in profiles {
+            guard let entry = sync.entry(named: name) else { return ([], .unknownProfile(name)) }
+            items.append((name, .profile(key: entry.key)))
+        }
+        for name in networks {
+            guard sync.network(named: name) != nil else {
+                return ([], .failure(ControlExit.usage, "no network named \"\(name)\" (giftunnel networks)"))
+            }
+            items.append(("network " + name, .network(name)))
+        }
+        return (items, nil)
+    }
+
+    /// `save <profile>…` / `reload profiles <profile>…`: `act` (why not, nil when done)
+    /// on each item; stops at the first refusal. `verb`: "saved" or "reloaded".
+    public static func each(_ items: [(name: String, item: ConfigSession.Item)], verb: String,
+                            act: (ConfigSession.Item) -> String?) -> ControlResponse {
+        var output: [String] = []
+        for (name, item) in items {
+            if let error = act(item) { return ControlResponse(exitCode: ControlExit.failed, output: output, errors: [error]) }
+            output.append("profiles.json: \(name) \(verb)")
+        }
+        return ControlResponse(output: output)
     }
 
     /// `config [<key> [<value>]]` on the pending changes.

@@ -100,27 +100,6 @@ extension Config {
         return rewritten
     }
 
-    /// Settings "Merge" (§8.3): `mine` (the unsaved profiles of the Settings window)
-    /// followed by the profiles of `disk` (the file as edited on disk) that differ:
-    /// a profile identical to one of `mine` is left out; a name already used gets the
-    /// suffix `-disk` (`-disk-2`… if that is taken too). Names stay unique.
-    public static func mergeProfiles(mine: [Profile], disk: [Profile]) -> [Profile] {
-        var result = mine
-        for profile in disk where !mine.contains(profile) {
-            var added = profile
-            let names = Set(result.map(\.name))
-            if names.contains(added.name) {
-                var n = 1
-                repeat {
-                    added.name = n == 1 ? "\(profile.name)-disk" : "\(profile.name)-disk-\(n)"
-                    n += 1
-                } while names.contains(added.name)
-            }
-            result.append(added)
-        }
-        return result
-    }
-
     /// Issues of this config that concern `file`.
     public func issues(of file: ConfigFile, homeDirectory: String = NSHomeDirectory()) -> [ConfigIssue] {
         ConfigValidation.validate(self, homeDirectory: homeDirectory).filter(file.owns)

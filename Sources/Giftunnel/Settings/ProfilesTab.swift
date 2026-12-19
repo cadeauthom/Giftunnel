@@ -5,10 +5,30 @@ struct ProfilesTab: View {
     @Bindable var draft: SettingsDraft
     let model: AppModel
 
+    /// A row of the list: a pending profile, or one that is not (deleted here, only in
+    /// the file), by its `ProfilesSync` key.
+    private enum Row: Hashable {
+        case pending(Int)
+        case other(String)
+    }
+
+    private var rowSelection: Binding<Row?> {
+        Binding(
+            get: { draft.selection.map(Row.pending) ?? draft.otherSelection.map(Row.other) },
+            set: { row in
+                switch row {
+                case .pending(let index): draft.selection = index
+                case .other(let key): draft.otherSelection = key
+                case nil: draft.selection = nil; draft.otherSelection = nil
+                }
+            }
+        )
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                List(selection: $draft.selection) {
+                List(selection: rowSelection) {
                     ForEach(Array(draft.config.profiles.enumerated()), id: \.offset) { index, profile in
                         HStack {
                             let name = profile.name
@@ -17,21 +37,36 @@ struct ProfilesTab: View {
                                 .foregroundStyle(name.isEmpty ? .secondary : .primary)
                                 .lineLimit(1)
                             Spacer()
+                            if let status = draft.status(ofProfile: index)?.status { SyncStatusBadge(status: status) }
                             if !draft.issues(ofProfile: index).isEmpty {
                                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                             }
                             Text(String(profile.port)).foregroundStyle(.secondary).monospacedDigit()
                         }
-                        .tag(index)
+                        .tag(Row.pending(index))
                     }
                     .onMove { draft.config.profiles.move(fromOffsets: $0, toOffset: $1) }
+                    ForEach(draft.otherProfiles, id: \.key) { entry in
+                        let shown = entry.disk ?? entry.reference
+                        HStack {
+                            Text(entry.name)
+                                .strikethrough(entry.status == .deletedHere)
+                                .italic(entry.status != .deletedHere)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Spacer()
+                            if let status = entry.status { SyncStatusBadge(status: status) }
+                            if let shown { Text(String(shown.port)).foregroundStyle(.secondary).monospacedDigit() }
+                        }
+                        .tag(Row.other(entry.key))
+                    }
                 }
                 .listStyle(.bordered(alternatesRowBackgrounds: true))
                 HStack(spacing: 4) {
                     Button { draft.addProfile() } label: { Image(systemName: "plus").frame(width: 16) }
                         .help("New profile")
                     Button { draft.deleteProfile() } label: { Image(systemName: "minus").frame(width: 16) }
-                        .help("Delete profile")
+                        .help("Delete profile (written by Save Profile or Save All)")
                         .disabled(draft.selection == nil)
                     Button { draft.duplicateProfile() } label: {
                         Image(systemName: "plus.square.on.square").frame(width: 16)
@@ -54,16 +89,55 @@ struct ProfilesTab: View {
             .frame(width: 210)
 
             if let index = draft.selection, draft.config.profiles.indices.contains(index) {
-                ScrollView {
-                    ProfileEditor(draft: draft, model: model, index: index)
-                        .padding(.trailing, 4)
+                VStack(alignment: .trailing, spacing: 8) {
+                    ScrollView {
+                        ProfileEditor(draft: draft, model: model, index: index)
+                            .padding(.trailing, 4)
+                    }
+                    if let entry = draft.status(ofProfile: index) {
+                        SyncItemButtons(model: model, item: .profile(key: entry.key), status: entry.status,
+                                        diskReadable: draft.disk != nil, noun: "Profile")
+                    }
                 }
+            } else if let key = draft.otherSelection, let entry = draft.sync.entry(key: key) {
+                OtherProfileView(model: model, entry: entry, diskReadable: draft.disk != nil)
             } else {
                 Text("No profile selected").foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .padding(16)
+    }
+}
+
+/// A profile that is not pending (§8.3): deleted here, or only in profiles.json. Read
+/// only; Reload Profile brings it back, Save Profile writes its absence.
+private struct OtherProfileView: View {
+    let model: AppModel
+    let entry: ProfilesSync.ProfileEntry
+    let diskReadable: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(entry.name).font(.headline)
+                if let status = entry.status { SyncStatusBadge(status: status) }
+            }
+            if let status = entry.status { Text(SyncStatusBadge.help(status)).foregroundStyle(.secondary) }
+            if let disk = entry.disk {
+                LabeledContent("In profiles.json") { Text(ConfigDiff.describe(disk)).multilineTextAlignment(.trailing) }
+            }
+            if let reference = entry.reference {
+                LabeledContent("In use") { Text(ConfigDiff.describe(reference)).multilineTextAlignment(.trailing) }
+            }
+            Spacer()
+            HStack {
+                Spacer()
+                SyncItemButtons(model: model, item: .profile(key: entry.key), status: entry.status,
+                                diskReadable: diskReadable, noun: "Profile")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

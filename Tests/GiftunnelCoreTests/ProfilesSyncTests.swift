@@ -245,3 +245,43 @@ import Testing
         #expect(a != c && ProfilesSync.same(a, c))
     }
 }
+
+/// `giftunnel diff`: one line per status (§8.3, §12).
+@Suite struct SyncDiffLinesTests {
+    private func p(_ name: String, _ port: Int) -> Config.Profile {
+        Config.Profile(name: name, port: port, candidates: [.init(host: "gw")])
+    }
+
+    @Test func everyStatusHasItsWord() {
+        let reference = Config(profiles: [p("a", 8080), p("b", 8081), p("c", 8082)], networks: ["home": .wifi("Home")])
+        var mine = reference
+        mine.profiles[0].port = 9000                       // a edited
+        mine.profiles[1].port = 9001                       // b conflict
+        var disk = reference
+        for i in disk.profiles.indices { disk.profiles[i].id = UUID() }
+        disk.profiles[1].port = 9101
+        disk.profiles[2].port = 9102                       // c changed on disk
+        disk.profiles.append(p("z", 9300))                 // only on disk
+        disk.networks["home"] = nil                        // deleted on disk
+        let lines = ConfigDiff.lines(ProfilesSync(reference: reference, mine: mine, disk: disk))
+        #expect(lines == [
+            "edited       a  port 9000, hosts gw  (in use: port 8080, hosts gw)",
+            "conflict     b  here: port 9001, hosts gw  disk: port 9101, hosts gw",
+            "disk         c  port 9102, hosts gw  (in use: port 8082, hosts gw)",
+            "disk only    z  port 9300, hosts gw",
+            "disk deleted network home",
+        ])
+    }
+
+    @Test func orderAndRenameInTheFile() {
+        let reference = Config(profiles: [p("a", 8080), p("b", 8081)])
+        var mine = reference
+        mine.profiles.reverse()
+        var disk = reference
+        disk.profiles[0].name = "a2"
+        #expect(ConfigDiff.lines(ProfilesSync(reference: reference, mine: mine, disk: disk)) == [
+            "disk         a (named a2 in the file)  port 8080, hosts gw  (in use: port 8080, hosts gw)",
+            "order        b, a",
+        ])
+    }
+}

@@ -66,8 +66,14 @@ extension ControlOutput {
             log)
               if [[ $words[CURRENT-1] == --profile ]]; then compadd -- ${(f)"$(giftunnel __profiles 2>/dev/null)"}
               else compadd -- -f --follow --profile; fi ;;
-            save) compadd -- --overwrite ;;
-            reload) (( CURRENT == 3 )) && compadd profiles general ;;
+            save)
+              if [[ $words[CURRENT-1] == --network ]]; then compadd -- ${(f)"$(giftunnel __networks 2>/dev/null)"}
+              else compadd -- --overwrite --network ${(f)"$(giftunnel __profiles 2>/dev/null)"}; fi ;;
+            reload)
+              if (( CURRENT == 3 )); then compadd profiles general
+              elif [[ $words[3] == profiles && $words[CURRENT-1] == --network ]]; then
+                compadd -- ${(f)"$(giftunnel __networks 2>/dev/null)"}
+              elif [[ $words[3] == profiles ]]; then compadd -- --network ${(f)"$(giftunnel __profiles 2>/dev/null)"}; fi ;;
             config)
               if (( CURRENT == 3 )); then compadd -- \#(GeneralSettings.keys.joined(separator: " "))
               elif (( CURRENT == 4 )); then
@@ -164,8 +170,13 @@ extension ControlOutput {
               if [ "$n" -eq 2 ]; then _giftunnel_words on off; else _giftunnel_words --no-wait; fi ;;
             log)
               if [ "$prev" = --profile ]; then _giftunnel_profiles; else _giftunnel_words -f --follow --profile; fi ;;
-            save) _giftunnel_words --overwrite ;;
-            reload) [ "$n" -eq 2 ] && _giftunnel_words profiles general ;;
+            save)
+              if [ "$prev" = --network ]; then _giftunnel_networks
+              else _giftunnel_words --overwrite --network; _giftunnel_profiles; fi ;;
+            reload)
+              if [ "$n" -eq 2 ]; then _giftunnel_words profiles general
+              elif [ "$sub" = profiles ] && [ "$prev" = --network ]; then _giftunnel_networks
+              elif [ "$sub" = profiles ]; then _giftunnel_words --network; _giftunnel_profiles; fi ;;
             config)
               if [ "$n" -eq 2 ]; then _giftunnel_words \#(GeneralSettings.keys.joined(separator: " "))
               elif [ "$n" -eq 3 ]; then
