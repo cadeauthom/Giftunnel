@@ -160,7 +160,7 @@ changes profiles; `giftunnel save` writes everything (`giftunnel diff` shows it,
 `giftunnel drop` drops it):
 
 ```sh
-giftunnel networks add-current home   # the current router, named "home"
+giftunnel networks add-current home --router   # the current router, named "home"
 giftunnel new --name frontdoor --port 8080 --auto-restart
 giftunnel update frontdoor host gw --when-network home --timeout 3
 giftunnel update frontdoor host frontdoor

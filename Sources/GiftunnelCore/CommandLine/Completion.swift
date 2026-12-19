@@ -52,11 +52,12 @@ extension ControlOutput {
               elif (( CURRENT == 4 )); then
                 case $words[3] in
                   rename|use-current|forget) compadd -- ${(f)"$(giftunnel __networks 2>/dev/null)"} ;;
-                  add-current) compadd -- --any-router ;;
+                  add-current) compadd -- --router ;;
                 esac
               else
                 case $words[3] in
-                  add-current|use-current) compadd -- --any-router ;;
+                  add-current) compadd -- --router ;;
+                  use-current) compadd -- --any-router ;;
                   add) (( ${words[(I)--ssid]} )) || compadd -- --ssid ;;
                   forget) compadd -- --yes ;;
                 esac
@@ -153,7 +154,7 @@ extension ControlOutput {
                   rename|use-current|forget) [ "$n" -eq 3 ] && _giftunnel_networks ;;
                 esac
                 case $sub in
-                  add-current) _giftunnel_words --any-router ;;
+                  add-current) _giftunnel_words --router ;;
                   use-current) [ "$n" -gt 3 ] && _giftunnel_words --any-router ;;
                   add) case " ${COMP_WORDS[*]} " in *" --ssid "*) ;; *) [ "$n" -gt 3 ] && _giftunnel_words --ssid ;; esac ;;
                   forget) [ "$n" -gt 3 ] && _giftunnel_words --yes ;;

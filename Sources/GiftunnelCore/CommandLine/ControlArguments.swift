@@ -387,9 +387,9 @@ public enum ControlArguments {
             ?? networksUsage
         switch sub {
         case "add-current":
-            let anyRouter = take(&rest, "--any-router")
+            let router = take(&rest, "--router")
             guard rest.count <= 1 else { return .usage(usage) }
-            return network(.addCurrent(name: rest.first, anyRouter: anyRouter))
+            return network(.addCurrent(name: rest.first, router: router))
         case "add":
             let ssid = value(&rest, "--ssid")
             guard let ssid else { return .usage("giftunnel networks add: --ssid <wifi-name> missing") }

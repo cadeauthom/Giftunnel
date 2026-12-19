@@ -166,25 +166,25 @@ private let config = Config(profiles: [
 
     @Test func nameTheCurrentRouter() throws {
         var c = config
-        #expect(try run(.addCurrent(name: nil, anyRouter: false), &c, cafe) == "networks: Cafe Wi-Fi = router 00:00:5e:00:53:04")
+        #expect(try run(.addCurrent(name: nil, router: true), &c, cafe) == "networks: Cafe Wi-Fi = router 00:00:5e:00:53:04")
         #expect(c.networks["Cafe Wi-Fi"] == .router("00:00:5e:00:53:04"))
         #expect(throws: ProfileEditError("the router 00:00:5e:00:53:04 is already named \"Cafe Wi-Fi\"")) {
-            try run(.addCurrent(name: "x", anyRouter: false), &c, cafe)
+            try run(.addCurrent(name: "x", router: true), &c, cafe)
         }
         c = config
-        #expect(throws: ProfileEditError("no name to propose (not on a Wi-Fi): giftunnel networks add-current <network>")) {
-            try run(.addCurrent(name: nil, anyRouter: false), &c, cable)
+        #expect(throws: ProfileEditError("no name to propose (not on a Wi-Fi): giftunnel networks add-current <network> --router")) {
+            try run(.addCurrent(name: nil, router: true), &c, cable)
         }
-        _ = try run(.addCurrent(name: "cafe", anyRouter: false), &c, cable)
+        _ = try run(.addCurrent(name: "cafe", router: true), &c, cable)
         #expect(c.networks["cafe"] == .router("00:00:5e:00:53:04"))
         #expect(throws: ProfileEditError("a network named \"cafe\" already exists")) {
             var d = config
             d.networks["cafe"] = .wifi("x")
-            try run(.addCurrent(name: "cafe", anyRouter: false), &d, cable)
+            try run(.addCurrent(name: "cafe", router: true), &d, cable)
         }
         do {
             var d = config
-            _ = try run(.addCurrent(name: "x", anyRouter: false), &d, CurrentNetwork())
+            _ = try run(.addCurrent(name: "x", router: true), &d, CurrentNetwork())
             Issue.record("expected an error")
         } catch let error as ProfileEditError {
             #expect(error.exitCode == ControlExit.failed)
@@ -193,10 +193,10 @@ private let config = Config(profiles: [
 
     @Test func nameTheCurrentWiFiAnyRouter() throws {
         var c = config
-        #expect(try run(.addCurrent(name: nil, anyRouter: true), &c, cafe)
+        #expect(try run(.addCurrent(name: nil, router: false), &c, cafe)
                 == "networks: Cafe Wi-Fi = Wi-Fi \"Cafe Wi-Fi\", any router")
         #expect(c.networks["Cafe Wi-Fi"] == .wifi("Cafe Wi-Fi"))
-        #expect(throws: ProfileEditError.self) { try run(.addCurrent(name: nil, anyRouter: true), &c, cable) }
+        #expect(throws: ProfileEditError.self) { try run(.addCurrent(name: nil, router: false), &c, cable) }
     }
 
     @Test func addAWiFiByName() throws {
@@ -273,9 +273,9 @@ private let config = Config(profiles: [
         func parse(_ line: String) -> ControlInvocation { ControlArguments.parse(line.split(separator: " ").map(String.init)) }
         #expect(parse("networks") == .remote(.networks(json: false), launch: true))
         #expect(parse("networks --json") == .remote(.networks(json: true), launch: true))
-        #expect(parse("networks add-current") == .remote(.edit(.network(.addCurrent(name: nil, anyRouter: false))), launch: true))
-        #expect(parse("networks add-current cafe --any-router")
-                == .remote(.edit(.network(.addCurrent(name: "cafe", anyRouter: true))), launch: true))
+        #expect(parse("networks add-current --router") == .remote(.edit(.network(.addCurrent(name: nil, router: true))), launch: true))
+        #expect(parse("networks add-current cafe")
+                == .remote(.edit(.network(.addCurrent(name: "cafe", router: false))), launch: true))
         #expect(parse("networks add eduroam --ssid eduroam")
                 == .remote(.edit(.network(.add(name: "eduroam", ssid: "eduroam"))), launch: true))
         #expect(parse("networks rename home") == .remote(.edit(.network(.rename("home", to: nil))), launch: true))
@@ -328,7 +328,7 @@ private let config = Config(profiles: [
                                     link: "USB 10/100/1000 LAN", known: nil)
         #expect(report.lines[1] == "  [Wi-Fi]  unknown (Location access refused)")
         #expect(report.lines[2]
-                == "  [Router] 00:00:5e:00:53:04 via USB 10/100/1000 LAN  (no name yet: giftunnel networks add-current [<network>])")
+                == "  [Router] 00:00:5e:00:53:04 via USB 10/100/1000 LAN  (no name yet: giftunnel networks add-current [<network>] --router)")
         #expect(report.lines.last == "  unavailable without Location access")
         #expect(report.networks[0].knownByMacOS == nil)
     }

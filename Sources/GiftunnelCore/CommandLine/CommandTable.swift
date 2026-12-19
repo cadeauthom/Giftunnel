@@ -142,8 +142,8 @@ enum CommandTable {
         CommandSpec(["networks"], .networks, "named networks (current, add-current, add, rename, use-current, forget)",
                     options: nil, [
             ("networks [--json]", "current network, named networks, Wi-Fi known by macOS"),
-            ("networks add-current [<network>] [--any-router]",
-             "name the current router (no <network>: the Wi-Fi name); --any-router: the current Wi-Fi, any router"),
+            ("networks add-current [<network>] [--router]",
+             "name the current Wi-Fi, any router (no <network>: its name); --router: the current router"),
             ("networks add <network> --ssid <wifi-name>", "a Wi-Fi, any router, by its name"),
             ("networks rename <network> [<new-name>]", "rename (hosts follow)"),
             ("networks use-current <network> [--any-router]",

@@ -67,12 +67,12 @@ public struct NetworksReport: Codable, Equatable, Sendable {
         func kind(_ wifi: Bool) -> String { wifi ? "[Wi-Fi] " : "[Router]" }
         var out = ["Current network"]
         let wifiNamed = networks.first { $0.kind == "wifi" && $0.current }?.name
-        out.append("  \(kind(true)) " + (current.wifi.map { "\"\($0)\"" + (wifiNamed.map { "  = \($0)" } ?? "") }
+        out.append("  \(kind(true)) " + (current.wifi.map { "\"\($0)\"" + (wifiNamed.map { "  = \($0)" } ?? "  (no name yet: giftunnel networks add-current [<network>])") }
                                          ?? "unknown (\(current.wifiProblem ?? "?"))"))
         if let mac = current.gatewayMac {
             let named = networks.first { $0.kind == "router" && $0.current }?.name
             out.append("  \(kind(false)) \(mac) via \(current.link ?? current.interface ?? "?")"
-                       + (named.map { "  = \($0)" } ?? "  (no name yet: giftunnel networks add-current [<network>])"))
+                       + (named.map { "  = \($0)" } ?? "  (no name yet: giftunnel networks add-current [<network>] --router)"))
         } else {
             out.append("  \(kind(false)) not identified" + (current.interface.map { " (\($0))" } ?? ""))
         }

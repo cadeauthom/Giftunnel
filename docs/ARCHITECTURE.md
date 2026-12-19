@@ -827,7 +827,7 @@ window, even incomplete); `save` writes them, refused while a problem is left
 | `merge` | Merge of the window: `profiles.json` read again, the pending changes keep theirs plus the networks and profiles of the file that differ (a taken name gets `-disk`); nothing is written |
 | `drop` | drops every pending change: back to the config in use (the files are not read; that is `reload`) |
 | `networks [--json]` | the current Wi-Fi and router, the named networks (pending changes) with their hosts, and the Wi-Fi known by macOS (asks for Location access once); written `[Router] name`, `[Wi-Fi] name` |
-| `networks add-current [<network>]` [`--any-router`] | name the current router (its MAC is read; refused when not identified or already named); `--any-router`: a Wi-Fi network for the current Wi-Fi name instead. Without `<network>`: the proposed name (§7; none on a cable) |
+| `networks add-current [<network>]` [`--router`] | name the current Wi-Fi, any router (refused when its name is unknown or already named), as Settings does by default; `--router`: the current router instead (its MAC is read; refused when not identified or already named). Without `<network>`: the proposed name (§7; none on a cable) |
 | `networks add <network> --ssid <wifi-name>` | a Wi-Fi network (any router) for a Wi-Fi name typed by hand |
 | `networks rename <network> [<new-name>]` | rename (every host follows); without `<new-name>`: the proposed name, for the current router seen over Wi-Fi |
 | `networks use-current <network>` [`--any-router`] | the network becomes the current router (a router network: a new box; a Wi-Fi network: now matched by the MAC); `--any-router`: the current Wi-Fi name, any router. Refused when that router or Wi-Fi is already another network's |

@@ -2,9 +2,9 @@ import Foundation
 
 /// `giftunnel networks …` edits of the named networks (ARCHITECTURE §7, §12).
 public enum NetworkEdit: Codable, Equatable, Sendable {
-    /// `networks add-current [<network>] [--any-router]`: the current router (or, with
-    /// `anyRouter`, the current Wi-Fi name, any router). Nil name: the proposed one.
-    case addCurrent(name: String?, anyRouter: Bool)
+    /// `networks add-current [<network>] [--router]`: the current Wi-Fi name, any router
+    /// (or, with `router`, the current router). Nil name: the proposed one.
+    case addCurrent(name: String?, router: Bool)
     /// `networks add <NAME> --ssid <WIFI>`.
     case add(name: String, ssid: String)
     /// `networks rename <NAME> [NEW]`; nil: the proposed name.
@@ -54,7 +54,7 @@ extension NetworkEdit {
         func add(_ network: Config.Network, named name: String?, proposedFrom wifi: String?) throws -> String {
             if let problem = config.networkTestProblem(network) { throw ProfileEditError(problem) }
             guard let name = name ?? config.proposedNetworkName(fromWiFi: wifi) else {
-                throw ProfileEditError("no name to propose (not on a Wi-Fi): giftunnel networks add-current <network>")
+                throw ProfileEditError("no name to propose (not on a Wi-Fi): giftunnel networks add-current <network> --router")
             }
             if let problem = config.networkAddProblem(network, named: name) { throw ProfileEditError(problem) }
             config.networks[name] = network
@@ -62,10 +62,10 @@ extension NetworkEdit {
         }
 
         switch self {
-        case .addCurrent(let name, let anyRouter):
-            if anyRouter {
+        case .addCurrent(let name, let router):
+            if !router {
                 guard let ssid = current.wifiName() else {
-                    throw ProfileEditError("the current Wi-Fi name is unknown (not on a Wi-Fi, or no Location access)",
+                    throw ProfileEditError("the current Wi-Fi name is unknown (not on a Wi-Fi, or no Location access); the current router: giftunnel networks add-current <network> --router",
                                            exitCode: ControlExit.failed)
                 }
                 let added = try add(.wifi(ssid), named: name, proposedFrom: ssid)
