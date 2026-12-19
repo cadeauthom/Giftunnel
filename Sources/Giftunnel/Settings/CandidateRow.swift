@@ -117,7 +117,9 @@ struct CandidateRow: View {
                           prompt: Text("alias from \(configFileName ?? "~/.ssh/config")"))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 200)
+                    // Narrower when the row would not fit: the tab must not grow wider
+                    // than the window (the Settings TabView centres it and cuts both edges).
+                    .frame(minWidth: 120, idealWidth: 200, maxWidth: 200)
                 Menu {
                     if let configFileName {
                         Section(configFileName) {
