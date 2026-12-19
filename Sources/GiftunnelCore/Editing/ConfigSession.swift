@@ -70,6 +70,7 @@ public struct PendingChanges: Equatable, Sendable {
         var copy = config.profiles[index]
         copy.name = config.duplicateName(of: copy.name)
         copy.automaticName = false
+        copy.id = UUID()
         config.profiles.insert(copy, at: index + 1)
         return index + 1
     }

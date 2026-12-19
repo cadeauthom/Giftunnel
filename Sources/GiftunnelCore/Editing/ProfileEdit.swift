@@ -130,6 +130,7 @@ extension ProfileEdit {
             var copy = config.profiles[i]
             copy.name = rename ?? config.duplicateName(of: name)
             copy.automaticName = false
+            copy.id = UUID()
             config.profiles.insert(copy, at: i + 1)
             return "duplicate: \(copy.name) added after \(name) to the pending changes (giftunnel save)"
         }

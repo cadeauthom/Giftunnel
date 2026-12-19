@@ -166,6 +166,10 @@ public struct Config: Equatable, Sendable {
         /// and not set by hand since. Pending changes only: never written, false once
         /// saved or loaded (ARCHITECTURE §8.3, §12).
         var automaticName = false
+        /// Identity in memory only, never written: given at load, kept by the pending
+        /// changes (a rename keeps it), so that `ProfilesSync` follows a profile across a
+        /// rename. Not compared by `==`.
+        public internal(set) var id = UUID()
 
         public init(
             name: String,
@@ -181,6 +185,12 @@ public struct Config: Equatable, Sendable {
             self.autoConnect = autoConnect
             self.interactive = interactive
             self.candidates = candidates
+        }
+
+        /// Every field but `id`.
+        public static func == (a: Profile, b: Profile) -> Bool {
+            a.name == b.name && a.port == b.port && a.autoRestart == b.autoRestart && a.autoConnect == b.autoConnect
+                && a.interactive == b.interactive && a.candidates == b.candidates && a.automaticName == b.automaticName
         }
     }
 
