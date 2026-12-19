@@ -44,9 +44,9 @@ from the app; the config file is JSON.
 | D30 | ssh processes launched by the app are recorded in `state.json`; at launch, recorded ones still alive with the same command line get SIGTERM (§9) | A crash or kill of the app leaves no tunnel behind |
 | D31 | Force start: SIGTERM (never SIGKILL) to every process that listens on `127.0.0.1:<port>` (or on all addresses), wait up to `stopGraceSeconds` for the port to be free, then start; else `failed` | Recover a port held by an orphan ssh or another program |
 | D32 | Profile option `autoConnect` (off by default; requires `autoRestart` and `interactive: false`; several per port, one starts): the tunnel starts when the app launches, at login or by hand (§6.5), and a tunnel of that profile in alert is retried once on each reconnection and every 10 min (§6.4). An explicit Stop is remembered: no start at the next launch; a Quit is not a Stop. One symbol after the name in the menu: ↻ auto restart, ⏻ auto restart + auto connect | Come back by itself after a login, a Quit or a network drop, without looping on a failure or a password dialog |
-| D33 | The app works on the config read at launch; an edit of a file on disk is only flagged (menu warning), and loaded in Settings: Reload, Overwrite, or Merge for profiles | No surprise change while tunnels run; an invalid edit never replaces a working config |
-| D34 | Two config files: `config.json` (general settings) and `profiles.json` (profiles). Edits on disk of both files are flagged; a changed file is replaced only by an explicit Overwrite; profiles can be merged (no merge for `config.json`). The log folder is a setting (`logs.directory`); changing it moves the log files | Profiles and settings edited apart; logs where the user wants them |
-| D35 | Command line `giftunnel`: the app's own executable, called through a symlink, is a client of the running app over a Unix socket; it never runs ssh. Profile edits (`new`, `update`) go to the pending changes of the Settings window (`save` / `drop`); no separate draft | Scripts and terminal use without a second owner of the tunnels |
+| D33 | The app works on the config read at launch; an edit of a file on disk is only flagged (menu warning), and loaded in Settings: Reload or Overwrite; for profiles, a status per profile and network, Save All / Reload All, Save and Reload of one profile | No surprise change while tunnels run; an invalid edit never replaces a working config |
+| D34 | Two config files: `config.json` (general settings) and `profiles.json` (profiles). Edits on disk of both files are flagged; a changed file is replaced only by an explicit Overwrite, except that Save All and Save Profile of `profiles.json` keep the file's own changes (§8.3). The log folder is a setting (`logs.directory`); changing it moves the log files | Profiles and settings edited apart; logs where the user wants them |
+| D35 | Command line `giftunnel`: the app's own executable, called through a symlink, is a client of the running app over a Unix socket; it never runs ssh. Profile edits (`new`, `update`) go to the pending changes of the Settings window (`save` / `reload`); no separate draft | Scripts and terminal use without a second owner of the tunnels |
 | D36 | "Start all ⏻ / Stop all ⏻": one action on every `autoConnect` profile (start the ones not active if any is not active, else stop all, stop remembered), from the menu and an optional global shortcut (Carbon `RegisterEventHotKey`, no permission); on the command line, explicit `giftunnel auto on` / `auto off`. macOS keeps its own shortcuts (`CopySymbolicHotKeys`): the recorder never receives them, and one written in `config.json` is not activated; another app's global shortcut cannot be detected, so Settings records the shortcut by pressing it, then tests it (pressed again → "received by Giftunnel") | Bring back or cut all the usual tunnels at once, from any app |
 
 ### Rejected alternatives
@@ -80,7 +80,7 @@ from the app; the config file is JSON.
 │   Config/   Config (Codable, ConfigCoding), ConfigFile, ConfigStore   │
 │             (load/save/watch), ConfigValidation, ConfigNetworks       │
 │             (NetworkNow), ProfileFiles, ProfileNaming, Shortcut       │
-│   Editing/  ConfigSession (pending changes, reload/merge/save),       │
+│   Editing/  ConfigSession (pending changes, reload/save), ProfilesSync│
 │             ProfileEdit, NetworkEdit, GeneralSettings, ConfigDiff     │
 │   CommandLine/ CommandLineTool, CommandTable, ControlArguments,       │
 │             ControlCommand, ControlOutput, ControlReplies,            │
@@ -602,16 +602,52 @@ and Save, at the bottom, act on that file only.
 | Help | menu bar icons, line dots and symbols, shortcuts, Start all ⏻, and the life-cycle diagram (states and transitions, §4) with its table on the right (actions, automation, events; hovering a key or a row highlights its arrows and boxes). The window is larger on this tab and grows around its centre, so the tab bar does not move |
 | About | app icon, name, version, and where the name comes from: "Giftunnel" written once with braces by importance: gift (above), G + if + tunnel ("Graphical interface tunnel"), then gif and tun; a line for each, in the green of the app icon. Its tab icon is the menu bar icon |
 
-The window edits a copy of the config. In the Profiles and General tabs, Save (⌘S) writes
-that tab's file as it is (nothing is trimmed or completed: invalid values are reported,
-never fixed) and applies it at once; it is enabled when the tab has changes and no
-problem. Reload reads that tab's file again from disk and applies it (unsaved changes of
-the tab are dropped). When the tab's file changed on disk (or is invalid there), the footer
-says so; with or without unsaved changes, Save becomes **Overwrite**: it replaces the file with the tab
-(without changes: puts back the config in use, to undo the edit on disk). With unsaved
-changes, the Profiles tab also offers **Merge**: the file is read and applied, and the tab keeps its changes plus the
-file's profiles that differ (an identical profile is left out, a taken name gets
-`-disk`), not saved until Save. No merge for `config.json`. Closing the window (⌘W or Escape, not in a sheet) keeps the draft (it is shared with the command line, §12); the menu shows "Unsaved changes" until it is saved or dropped. "+" adds a profile named
+The window edits a copy of the config (the pending changes, shared with the command
+line). Nothing is trimmed or completed when saving: invalid values are reported, never
+fixed, and a save with a problem is refused.
+
+**General tab** (`config.json`): Save (⌘S) writes the file and applies it; Reload reads
+it again and applies it (the tab's unsaved changes are dropped). When the file changed on
+disk (or is invalid there), the footer says so and Save becomes **Overwrite**: it replaces
+the file with the tab (without changes: puts back the config in use).
+
+**Profiles and Networks tabs** (`profiles.json`): three versions are compared
+(`ProfilesSync`): the reference (the config in use), the pending changes, and the file on
+disk, read again whenever it changes. A pending profile is matched to the reference by an
+identity kept in memory only (never written: a rename here keeps it); a profile of the
+file by its name, or, when the reference one is gone from the file, by being equal to it
+except the name (renamed by hand). Networks by name. Each row gets at most one status
+icon (trailing, before the port; tooltip), the orange problem triangle stays:
+
+| Status | Symbol | Colour | `giftunnel diff` |
+|---|---|---|---|
+| edited here, not saved | `pencil` | blue | `edited` |
+| new here, not saved | `plus.circle` | blue | `new` |
+| deleted here, not saved (name struck through) | `minus.circle` | blue | `deleted` |
+| changed in the file | `arrow.down.doc` | purple | `disk` |
+| only in the file (name in italics) | `doc.badge.plus` | purple | `disk only` |
+| deleted from the file | `trash` | purple | `disk deleted` |
+| changed here and in the file, apart (or deleted on one side, changed on the other) | `arrow.triangle.merge` | red | `conflict` |
+
+Changed on both sides to the same content shows as changed here. A profile deleted here
+or only in the file has a row after the pending ones; selected, it shows read only (its
+file and in-use versions). Footer: **Reload All** reads the file and applies it (asks
+first when there are unsaved changes); **Save All** (⌘S) writes the pending version of
+what changed here and the file's version of what changed there, and applies the result;
+it is refused while a conflict is left (the footer counts them). Only the order changed:
+the footer says "Order changed", saved by Save All. Under the editor of a profile with a
+status (and in the read-only view): **Reload Profile** takes the file's version of that
+profile only, pending and in use (a profile new here goes; one only in the file comes
+in, after its predecessor in the file); **Save Profile** reads the file again, changes
+only that profile in it (in place; a new one after its predecessor in the pending list,
+else first; a deleted one removed) with the networks it uses, validates, writes, and puts
+that profile only in use. A conflict is resolved by either: Save keeps yours, Reload
+takes the file's. Networks have the same statuses and Save Network / Reload Network. "−"
+deletes a profile in the pending changes only. While `profiles.json` is invalid on disk,
+there is no disk status and no Save or Reload of one profile: the footer says so, Save
+All becomes **Overwrite** (the tab replaces the file), Reload All reads it again.
+
+Closing the window (⌘W or Escape, not in a sheet) keeps the draft (it is shared with the command line, §12); the menu shows "Unsaved changes" until it is saved or reloaded. "+" adds a profile named
 `new-1` (the first free `new-N`; several may wait, like `giftunnel new`). The name is
 prefilled: while it is automatic (`new-N`, never edited by hand), empty, or equal to the
 first host, it follows the first host. A name typed by hand, even `new-3`, is no longer
@@ -687,8 +723,12 @@ Config handling (D33, D34), file by file:
   last save of each file. Reload and Save act on one file.
 - Both files are watched (the **directory**, as editors may replace files, and each
   file, as others write in place): an edit shows `⚠ <file> changed on disk — Open
-  Settings…` at the top of the menu and in the tab's footer. Save of a file changed or invalid on disk needs the explicit Overwrite
-  (checked again at save time); Reload or Merge (profiles, valid file only) load it (§8.3).
+  Settings…` at the top of the menu and in the tab's footer. `config.json`: Save of the
+  file changed or invalid on disk needs the explicit Overwrite (checked again at save
+  time), Reload loads it. `profiles.json` (§8.3): Save All and Save Profile read it again
+  and write the pending changes with the file's own (Overwrite only while it is invalid);
+  after Save Profile or Reload Profile, the profiles in use may differ from the file: it
+  stays flagged as changed until they match again.
 - `$schema` is kept as read and written back; a file the app creates gets the URL of its
   schema in the repository (`ConfigFile.schemaURL`, raw file of `main`).
 - Invalid file (JSON or validation, at launch or on Reload) → keep that file's previous
@@ -726,7 +766,7 @@ Source (`LogSource`, always 6 characters, so the tags stay aligned):
 | `(menu)` | the menu bar menu |
 | `(term)` | the `giftunnel` command, and a prompt asked, answered or cancelled in its terminal |
 | `(keys)` | the global start/stop all shortcut (D36) |
-| `(wind)` | the Settings window (Save, Reload, Merge, Export, Import, launch at login, command line link) |
+| `(wind)` | the Settings window (Save, Reload, Save / Reload of one profile, Export, Import, launch at login, command line link) |
 | `(dial)` | the askpass dialog (a prompt asked, answered or cancelled there) |
 | `(auto)` | the app on its own: start at launch, retry on reconnect, retry every 10 min, relaunch, cut, start at launch skipped |
 | `(syst)` | a system event observed: sleep/wake, lock, screensaver, user switch, network, a config file changed on disk, Location access changed, SIGTERM |
@@ -790,6 +830,7 @@ answer, a start-like command with a terminal may get prompt lines and reply to e
 | `stop-all`, `restart-all`, `dismiss-all` | the global menu items ("Dismiss all alerts" = `dismiss-all`) |
 | `auto on` / `auto off` [`--no-wait`] | the ⏻ Auto connect profiles (D36): `on` starts those not active (waits for the outcomes like `start`), `off` stops them all (remembered like Stop). No Auto connect profile: says so, exit 0 |
 | `reload` [`profiles` \| `general`] | Reload of the window: reads `profiles.json` and `config.json` again (or one of them); the pending changes of a file read are dropped (the answer says so). An invalid file: said, exit 1, the config in use is kept |
+| `reload profiles <profile>…` [`--network <network>`]… | Reload Profile (and Reload Network) of each: the file's version, pending and in use |
 | `settings` | open the Settings window |
 | `config` [`<key>` [`<value>`]] | the settings of `config.json` (General tab) in the pending changes: all (`key  value` lines), one, or set one (then `save`). Keys as in `diff`: `defaults.*`, `logs.maxLines`, `logs.directory`, `cutOn.*`, `toggleAutoConnectShortcut`. Values: numbers within the limits (CONFIG.md), `on`/`off`, `never` for `cutOn.sleepLongerThanMinutes`, `none` for the shortcut; a bad value is refused at once, paths and macOS shortcuts at `save` |
 | `launch-at-login` [`on` \| `off`] | shows the login item state, or changes it at once (no save), like the General tab toggle |
@@ -822,10 +863,9 @@ window, even incomplete); `save` writes them, refused while a problem is left
 | `export <profile>` [`--to <file>`] [`--force`] | write the profile as shown in the pending changes (problems included) to `~/.config/giftunnel/profiles/<profile>.json`, or `<file>`; an existing file is replaced only with `--force`. To print it: `show <profile> --json` (same JSON) |
 | `import <file> \| <name> \| -` [`--name <name>`] | add the profile of a file (read by the command line; a bare name: `profiles/<name>.json`; `-`: stdin) to the pending changes. Its name, or `<name>`, must be valid and free: a taken name is refused (`--name`). A host's named network missing from the config is imported as is and reported as a problem (Save refused until fixed) |
 | `show <profile> [--json]` | the profile as in the pending changes |
-| `diff` | pending changes (profiles, named networks, config.json settings, shortcut) and problems |
-| `save` [`--overwrite`] | Save of the window, for every file with pending changes; a file changed (or invalid) on disk is refused, the answer says what to do. `--overwrite`: Overwrite of the window (also a file changed or invalid on disk without pending changes: the config in use is written back) |
-| `merge` | Merge of the window: `profiles.json` read again, the pending changes keep theirs plus the networks and profiles of the file that differ (a taken name gets `-disk`); nothing is written |
-| `drop` | drops every pending change: back to the config in use (the files are not read; that is `reload`) |
+| `diff` | the statuses of profiles.json, one line each with its word (`edited`, `new`, `deleted`, `disk`, `disk only`, `disk deleted`, `conflict`; `order` when only the order changed; networks as `network <name>`; §8.3), the pending changes of config.json, then the problems |
+| `save` [`--overwrite`] | Save All of the Profiles tab (refused on a conflict) and Save of config.json, for every file to save; config.json changed (or invalid) on disk is refused, profiles.json invalid on disk too, the answer says what to do. `--overwrite`: Overwrite of the window (the pending changes replace the file, also without pending changes: the config in use is written back) |
+| `save <profile>…` [`--network <network>`]… | Save Profile (and Save Network) of each, in order: a profile by its shown name (pending, deleted here, or only in the file); stops at the first refusal |
 | `networks [--json]` | the current Wi-Fi and router, the named networks (pending changes) with their hosts, and the Wi-Fi known by macOS (asks for Location access once); written `[Router] name`, `[Wi-Fi] name` |
 | `networks add-current [<network>]` [`--router`] | name the current Wi-Fi, any router (refused when its name is unknown or already named), as Settings does by default; `--router`: the current router instead (its MAC is read; refused when not identified or already named). Without `<network>`: the proposed name (§7; none on a cable) |
 | `networks add <network> --ssid <wifi-name>` | a Wi-Fi network (any router) for a Wi-Fi name typed by hand |

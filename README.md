@@ -156,8 +156,9 @@ password or passphrase of an interactive profile is then asked in that terminal
 (`--dialog`: in the app's window).
 `giftunnel new` adds a profile to the pending changes shared with the Settings window
 (named `new-1` without `--name`: the name follows its first host); `giftunnel update`
-changes profiles; `giftunnel save` writes everything (`giftunnel diff` shows it,
-`giftunnel drop` drops it):
+changes profiles; `giftunnel save` writes everything (`giftunnel diff` shows it, with
+what changed in the file too; `giftunnel save <profile>` writes one profile only;
+`giftunnel reload` drops it):
 
 ```sh
 giftunnel networks add-current home --router   # the current router, named "home"

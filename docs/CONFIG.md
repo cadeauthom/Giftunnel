@@ -39,17 +39,17 @@ what it read at launch (or last reloaded / saved), file by file:
 - Both files are watched. An edit on disk is noticed and shown as a warning,
   `⚠ <file> changed on disk — Open Settings…` in the menu (which only opens Settings on
   that file's tab) and at the bottom of the tab. Nothing is loaded from the menu.
-- In that tab: **Reload** reads the file and applies it (the tab's unsaved changes are
-  lost); with unsaved changes, **Overwrite** (Save) replaces the file with them.
-- `profiles.json` only, with unsaved changes: **Merge** reads and applies the file,
-  then keeps your changes and adds the file's profiles that differ: a profile identical
-  to one of yours is left out, a name you already use gets `-disk` (`-disk-2`…).
-  The file's networks are added the same way: one with the same test as one of yours
-  becomes yours, a name you already use gets `-disk`; the added profiles follow.
-  The result is not saved: review it, then Save. A profile you deleted in Settings but
-  still in the file comes back. `config.json` has no merge.
-- While `profiles.json` is invalid on disk, Save is refused: fix the file and Reload, or
-  Overwrite it with the tab's content (`giftunnel save --overwrite`).
+- `config.json`, in the General tab: **Reload** reads the file and applies it (the tab's
+  unsaved changes are lost); **Overwrite** (Save) replaces the file with the tab.
+- `profiles.json`, in the Profiles and Networks tabs: each profile and network shows
+  whether it changed in Settings (blue), in the file (purple), or in both (red,
+  conflict); `giftunnel diff` lists the same. **Save All** writes your changes and takes
+  the file's; it is refused while a conflict is left. **Reload All** takes the file as it
+  is. **Save Profile** / **Reload Profile** (`giftunnel save <profile>`, `giftunnel
+  reload profiles <profile>`) act on one profile only: yours, or the file's; that is how
+  a conflict is resolved (ARCHITECTURE §8.3).
+- While `profiles.json` is invalid on disk, Save is refused: fix the file and Reload All,
+  or Overwrite it with the tab's content (`giftunnel save --overwrite`).
 
 If a reloaded file is invalid, its error is shown and the previous content of that file
 stays active.

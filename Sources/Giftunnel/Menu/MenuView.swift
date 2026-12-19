@@ -21,7 +21,7 @@ struct MenuView: View {
             }
             Divider()
         }
-        // Draft shared with the command line (§12): kept until saved or dropped.
+        // Draft shared with the command line (§12): kept until saved or reloaded.
         if model.settings.hasUnsavedChanges {
             Button("✎ Unsaved changes — Open Settings…") { showSettings() }
             Divider()
