@@ -67,7 +67,7 @@ struct CandidateRow: View {
         if let name = candidate.whenNetwork {
             // A forgotten network: the host stays invalid until another one is chosen.
             guard let network = networks[name] else {
-                return Label("\(name): no such network", systemImage: "exclamationmark.triangle")
+                return Label("\(name): no such network", systemImage: "exclamationmark.octagon")
             }
             return Label(name, systemImage: NetworkSymbol.of(network))
         }

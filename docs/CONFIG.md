@@ -42,7 +42,7 @@ what it read at launch (or last reloaded / saved), file by file:
 - `config.json`, in the General tab: **Reload** reads the file and applies it (the tab's
   unsaved changes are lost); **Overwrite** (Save) replaces the file with the tab.
 - `profiles.json`, in the Profiles and Networks tabs: each profile and network shows
-  whether it changed in Settings (blue), in the file (purple), or in both (red,
+  whether it changed in Settings (teal), in the file (yellow), or in both (orange,
   conflict); `giftunnel diff` lists the same. **Save All** writes your changes and takes
   the file's; it is refused while a conflict is left. **Reload All** takes the file as it
   is. **Save Profile** / **Reload Profile** (`giftunnel save <profile>`, `giftunnel

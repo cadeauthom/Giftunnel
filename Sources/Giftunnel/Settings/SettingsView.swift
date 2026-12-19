@@ -104,18 +104,17 @@ struct SettingsView: View {
                 Label(error, systemImage: "xmark.octagon.fill").foregroundStyle(.red)
             } else if invalidOnDisk {
                 Label("profiles.json is invalid on disk: fix it and Reload All, or Overwrite with this tab",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                      systemImage: ProblemIcon.symbol)
+                    .foregroundStyle(ProblemIcon.color)
             } else if conflicts > 0 {
-                Label("\(conflicts) conflict\(conflicts == 1 ? "" : "s"): Save or Reload each one",
-                      systemImage: "arrow.triangle.merge")
-                    .foregroundStyle(.red)
+                Label { Text("\(conflicts) conflict\(conflicts == 1 ? "" : "s"): Save or Reload each one") }
+                    icon: { SyncStatusBadge(status: .conflict) }
             } else if count > 0 {
-                Label("\(count) problem\(count == 1 ? "" : "s") to fix", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                Label("\(count) problem\(count == 1 ? "" : "s") to fix", systemImage: ProblemIcon.symbol)
+                    .foregroundStyle(ProblemIcon.color)
             } else if onDisk {
-                Label("profiles.json changed on disk: Save All keeps its changes and yours", systemImage: "arrow.down.doc")
-                    .foregroundStyle(.purple)
+                Label { Text("profiles.json changed on disk: Save All keeps its changes and yours") }
+                    icon: { SyncStatusBadge(status: .changedOnDisk) }
             } else if sync.orderChanged && !sync.profiles.contains(where: { $0.status != nil }) {
                 Text("Order changed").foregroundStyle(.secondary)
             } else if dirty {
@@ -157,8 +156,8 @@ struct SettingsView: View {
                 Label(error, systemImage: "xmark.octagon.fill").foregroundStyle(.red)
             } else if invalidOnDisk {
                 Label("\(file.fileName) is invalid on disk: fix it and Reload, or Overwrite with this tab",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                      systemImage: ProblemIcon.symbol)
+                    .foregroundStyle(ProblemIcon.color)
             } else if changedOnDisk {
                 Label(dirty
                       ? "\(file.fileName) changed on disk: Reload or Overwrite"
@@ -166,8 +165,8 @@ struct SettingsView: View {
                       systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             } else if count > 0 {
-                Label("\(count) problem\(count == 1 ? "" : "s") to fix", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                Label("\(count) problem\(count == 1 ? "" : "s") to fix", systemImage: ProblemIcon.symbol)
+                    .foregroundStyle(ProblemIcon.color)
             } else if dirty {
                 Text("Unsaved changes to \(file.fileName)").foregroundStyle(.secondary)
             } else {

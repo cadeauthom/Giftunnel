@@ -39,7 +39,7 @@ struct ProfilesTab: View {
                             Spacer()
                             if let status = draft.status(ofProfile: index)?.status { SyncStatusBadge(status: status) }
                             if !draft.issues(ofProfile: index).isEmpty {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                ProblemIcon.image
                             }
                             Text(String(profile.port)).foregroundStyle(.secondary).monospacedDigit()
                         }
@@ -126,10 +126,12 @@ private struct OtherProfileView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let status = entry.status {
-                        Label(SyncStatusBadge.help(status)
-                              + (entry.disk != nil ? " (shown as in profiles.json)" : " (shown as in use)"),
-                              systemImage: SyncStatusBadge.symbol(status))
-                            .foregroundStyle(SyncStatusBadge.color(status))
+                        Label {
+                            Text(SyncStatusBadge.help(status)
+                                 + (entry.disk != nil ? " (shown as in profiles.json)" : " (shown as in use)"))
+                        } icon: {
+                            SyncStatusBadge(status: status)
+                        }
                     }
                     if let shown { ReadOnlyProfile(profile: shown) }
                 }
@@ -335,8 +337,8 @@ private struct ProfileEditor: View {
             if !issues.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(issues, id: \.description) { issue in
-                        Label(issue.message, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                        Label(issue.message, systemImage: ProblemIcon.symbol)
+                            .foregroundStyle(ProblemIcon.color)
                     }
                 }
             }

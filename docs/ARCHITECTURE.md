@@ -599,7 +599,7 @@ and Save, at the bottom, act on that file only.
 | Profiles | list (ordered, drag to reorder; + new, − delete, duplicate (named `<name>-copy`, or the first free `<name>-copy-2`…); Import… picks a file, in `profiles/` first, and adds its profile, asking for another name only when its name is taken; Export… writes the selected profile as shown to `profiles/<name>.json`, asking before replacing, §9); editor: name (prefilled with the first host, must be unique; only letters, digits, `.`, `_`, `-`, not starting with `-`, at most 24 characters: a longer one is typed as is and reported until shortened), port (default 8080, 1024–65535), ↻ Auto restart, ⏻ Auto connect (only with Auto restart and without Interactive), Interactive, candidates (ordered; ssh config menu before the host: `~/.ssh/config` (standard) or Choose a file… (`configFile`, §5); host picker from the file's aliases then `~/.ssh/config`'s, a host of the latter also sets the config back to `~/.ssh/config`; "Only on" menu: Any network (`globe`) · the named networks (`wifi.router` for a router, `wifi` for a Wi-Fi), "(current)" on those matching now · Add a network… (the sheet of the Networks tab; the host goes on the new network); `connectTimeoutSeconds`). Wi-Fi proposals need Location access; without it, a typed name only, with a hint |
 | Networks | the named networks (`networks` of `profiles.json`), symbol `wifi.router` (router) or `wifi` (Wi-Fi, any router), with the candidates using each; the one matching now is marked "current" with its link (via Wi-Fi, via the interface's name). Edit… (the add sheet below, filled with the network: a Wi-Fi can become the current router, a router (its MAC kept) a Wi-Fi, the name changed with every candidate following; for the current router seen over Wi-Fi, its Wi-Fi name is proposed for both). Router: its MAC, Use current router (replaces its MAC). Wi-Fi: its name, flagged when no longer known by macOS (never removed). Forget: removes the network, after a confirmation listing the candidates using it; they are kept with its name, invalid (Save refused) until given another "Only on" in Profiles. Add a network… (same sheet as the Profiles tab): the Wi-Fi name, typed or picked in Known (the current Wi-Fi and those known by macOS, not named yet); when the router is identified and the Wi-Fi name is empty, the one it is reached over, or it is reached over cable, Match by: Wi-Fi name, any router (the default) or This router (its MAC, read, never typed; the default on cable); the name (proposed, §7). Adding the Wi-Fi the current router is reached over while that router is named, or the reverse, is allowed and reported (both would match there). Never changes macOS settings. Saved with the Profiles tab (`profiles.json`) |
 | General | launch at login (toggle, applies at once, same as the menu item; "Open Login Items" when macOS waits for approval); cuts (`cutOn` toggles, sleep threshold or never); Notifications (main toggle, then connected, failed, cut; §8.4); SSH (path + detected version, connect timeout, ServerAlive interval/count, stop grace); Auto restart (delay, restart guard); Logs (folder: click shows it in the Finder, Choose… picks another, Default; `maxLines`; Open giftunnel.log) ; Start all ⏻ / Stop all ⏻ shortcut: shown as ⌃⌥⌘G (none by default; ⌃⌥⌘G suggested), Record… opens a sheet: press the keys (at least one of ⌃ ⌥ ⌘; a macOS shortcut never reaches the sheet: macOS acts, the sheet stays empty), press them again to test ("received by Giftunnel", nothing is started or stopped; if another app reacts instead, it holds the same keys), OK; Clear removes it; saved with config.json, active once saved; Command line: the `giftunnel` link (Install, Replace, Remove) and the completion lines (§12). Number fields (here, and port and connect timeout in Profiles) stay within the limits of CONFIG.md: a value over the maximum becomes the maximum as it is typed, one under the minimum becomes the minimum when the field is left (or Return) |
-| Help | menu bar icons, line dots and symbols, shortcuts, Start all ⏻, and the life-cycle diagram (states and transitions, §4) with its table on the right (actions, automation, events; hovering a key or a row highlights its arrows and boxes). The window is larger on this tab and grows around its centre, so the tab bar does not move |
+| Help | menu bar icons, line dots and symbols, shortcuts, Start all ⏻, the profiles.json status icons (§8.3), and the life-cycle diagram (states and transitions, §4) with its table on the right (actions, automation, events; hovering a key or a row highlights its arrows and boxes). The window is larger on this tab and grows around its centre, so the tab bar does not move |
 | About | app icon, name, version, and where the name comes from: "Giftunnel" written once with braces by importance: gift (above), G + if + tunnel ("Graphical interface tunnel"), then gif and tun; a line for each, in the green of the app icon. Its tab icon is the menu bar icon |
 
 The window edits a copy of the config (the pending changes, shared with the command
@@ -617,17 +617,21 @@ disk, read again whenever it changes. A pending profile is matched to the refere
 identity kept in memory only (never written: a rename here keeps it); a profile of the
 file by its name, or, when the reference one is gone from the file, by being equal to it
 except the name (renamed by hand). Networks by name. Each row gets at most one status
-icon (trailing, before the port; tooltip), the orange problem triangle stays:
+icon (trailing, before the port; tooltip); a problem to fix has its own red octagon
+(`exclamationmark.octagon.fill`, also in the editor and the footer):
 
 | Status | Symbol | Colour | `giftunnel diff` |
 |---|---|---|---|
-| edited here, not saved | `pencil` | blue | `edited` |
-| new here, not saved | `plus.circle` | blue | `new` |
-| deleted here, not saved (name struck through) | `minus.circle` | blue | `deleted` |
-| changed in the file | `arrow.down.doc` | purple | `disk` |
-| only in the file (name in italics) | `doc.badge.plus` | purple | `disk only` |
-| deleted from the file | `trash` | purple | `disk deleted` |
-| changed here and in the file, apart (or deleted on one side, changed on the other) | `arrow.triangle.merge` | red | `conflict` |
+| edited here, not saved | `macwindow` + a thick ring | teal | `edited` |
+| new here, not saved | `macwindow` + `plus.circle.fill` | teal | `new` |
+| deleted here, not saved (name struck through) | `macwindow` + `xmark.circle.fill` | teal | `deleted` |
+| changed in the file | `doc.fill` + a thick ring | yellow | `disk` |
+| only in the file (name in italics) | `doc.fill` + `plus.circle.fill` | yellow | `disk only` |
+| deleted from the file | `doc.fill` + `xmark.circle.fill` | yellow | `disk deleted` |
+| changed here and in the file, apart (or deleted on one side, changed on the other) | `macwindow` and `doc.fill` together | orange | `conflict` |
+
+The symbol tells where the change was made (the window: here; the document: the file),
+the badge what it is; the badge is cut out of the symbol, so the row shows through.
 
 Changed on both sides to the same content shows as changed here. A profile deleted here
 or only in the file has a row after the pending ones; selected, it shows read only (its

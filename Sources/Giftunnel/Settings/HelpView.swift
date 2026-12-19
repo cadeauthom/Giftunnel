@@ -35,6 +35,18 @@ struct HelpView: View {
                         .font(.callout).foregroundStyle(.secondary)
                 }
 
+                section("Profiles and Networks tabs (profiles.json)") {
+                    ForEach(ProfilesSync.Status.allCases, id: \.self) { status in
+                        row(SyncStatusBadge(status: status), SyncStatusBadge.help(status),
+                            "giftunnel diff: \(status.rawValue)")
+                    }
+                    row(ProblemIcon.image,
+                        "A problem to fix", "Hover it or select the profile to see what")
+                    Text("The window: a change made here (Settings or command line), not saved. The document: a change made in profiles.json, not in use. Save / Reload of a row acts on it only; Save All / Reload All on the whole file.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 section("Life cycle") {
                     StateDiagram()
                     Text("Started with giftunnel start or restart in a terminal, ssh asks there instead of in a dialog (with --dialog or --no-wait: in a dialog).")
@@ -66,8 +78,12 @@ struct HelpView: View {
     }
 
     private func row(_ symbol: String, _ title: String, _ detail: String) -> some View {
+        row(Text(symbol), title, detail)
+    }
+
+    private func row(_ icon: some View, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(symbol).frame(width: 52, alignment: .center)
+            icon.frame(width: 52, alignment: .center)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                 Text(detail).font(.callout).foregroundStyle(.secondary)
