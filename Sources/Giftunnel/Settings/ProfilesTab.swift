@@ -110,34 +110,100 @@ struct ProfilesTab: View {
     }
 }
 
-/// A profile that is not pending (§8.3): deleted here, or only in profiles.json. Read
-/// only; Reload Profile brings it back, Save Profile writes its absence.
+/// A profile that is not pending (§8.3): deleted here, or only in profiles.json. Shown
+/// read only, laid out like the editor: the version Reload Profile would bring back (the
+/// file's, else the one in use). Reload Profile brings it back, Save Profile writes its
+/// absence.
 private struct OtherProfileView: View {
     let model: AppModel
     let entry: ProfilesSync.ProfileEntry
     let diskReadable: Bool
 
+    private var shown: Config.Profile? { entry.disk ?? entry.reference }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(entry.name).font(.headline)
-                if let status = entry.status { SyncStatusBadge(status: status) }
+        VStack(alignment: .trailing, spacing: 8) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let status = entry.status {
+                        Label(SyncStatusBadge.help(status)
+                              + (entry.disk != nil ? " (shown as in profiles.json)" : " (shown as in use)"),
+                              systemImage: SyncStatusBadge.symbol(status))
+                            .foregroundStyle(SyncStatusBadge.color(status))
+                    }
+                    if let shown { ReadOnlyProfile(profile: shown) }
+                }
+                .padding(.trailing, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let status = entry.status { Text(SyncStatusBadge.help(status)).foregroundStyle(.secondary) }
-            if let disk = entry.disk {
-                LabeledContent("In profiles.json") { Text(ConfigDiff.describe(disk)).multilineTextAlignment(.trailing) }
+            SyncItemButtons(model: model, item: .profile(key: entry.key), status: entry.status,
+                            diskReadable: diskReadable, noun: "Profile", pending: false)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The editor's two boxes, read only.
+private struct ReadOnlyProfile: View {
+    let profile: Config.Profile
+
+    private func yes(_ on: Bool) -> String { on ? "on" : "off" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            GroupBox {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
+                    GridRow {
+                        Text("Name").gridColumnAlignment(.trailing)
+                        Text(profile.name).textSelection(.enabled)
+                    }
+                    GridRow {
+                        Text("Local SOCKS port")
+                        Text(String(profile.port)).monospacedDigit()
+                    }
+                    GridRow {
+                        Text("Options")
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("\(MenuProfileRow.autoRestartSymbol)  Auto restart: \(yes(profile.autoRestart))")
+                            Text("\(MenuProfileRow.autoConnectSymbol)  Auto connect: \(yes(profile.autoConnect))")
+                            Text("Interactive: \(yes(profile.interactive))")
+                        }
+                    }
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } label: {
+                Text("Profile").font(.headline)
             }
-            if let reference = entry.reference {
-                LabeledContent("In use") { Text(ConfigDiff.describe(reference)).multilineTextAlignment(.trailing) }
-            }
-            Spacer()
-            HStack {
-                Spacer()
-                SyncItemButtons(model: model, item: .profile(key: entry.key), status: entry.status,
-                                diskReadable: diskReadable, noun: "Profile")
+            GroupBox {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(profile.candidates.indices, id: \.self) { i in
+                        if i > 0 { Divider().padding(.vertical, 6) }
+                        let c = profile.candidates[i]
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("\(i + 1)")
+                                .font(.headline.monospacedDigit())
+                                .frame(width: 22, height: 22)
+                                .background(Circle().fill(.quaternary))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(c.host.isEmpty ? "no host" : c.host).font(.body.monospaced())
+                                Group {
+                                    Text("ssh config: " + (c.configFile ?? "~/.ssh/config"))
+                                    Text("Only on: " + (c.whenNetwork ?? "any network"))
+                                    if let t = c.connectTimeoutSeconds { Text("Connect timeout: \(t) s") }
+                                }
+                                .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } label: {
+                Text("SSH hosts, tried in order").font(.headline)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .foregroundStyle(.secondary)
     }
 }
 

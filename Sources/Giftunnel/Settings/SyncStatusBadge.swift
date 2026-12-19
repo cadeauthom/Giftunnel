@@ -41,7 +41,9 @@ struct SyncStatusBadge: View {
     }
 }
 
-/// Save and Reload of one profile or network (§8.3): only that one, at once.
+/// Save and Reload of one profile or network (§8.3): only that one, at once. Without a
+/// pending version (deleted here, or only in the file), they are named after what they
+/// do: Restore / Add (Reload), Delete from File (Save).
 struct SyncItemButtons: View {
     let model: AppModel
     let item: ConfigSession.Item
@@ -49,13 +51,26 @@ struct SyncItemButtons: View {
     /// The file on disk can be read (not invalid).
     let diskReadable: Bool
     let noun: String
+    /// It has a pending version (shown in the editor).
+    var pending = true
+
+    private var reloadTitle: String {
+        if pending { return "Reload \(noun)" }
+        return status == .onlyOnDisk ? "Add \(noun)" : "Restore \(noun)"
+    }
+
+    private var reloadHelp: String {
+        if pending { return "Take the version of profiles.json for this \(noun.lowercased()) only (your changes to it are lost)" }
+        return "Take this \(noun.lowercased()) back from profiles.json"
+    }
 
     var body: some View {
         HStack {
-            Button("Reload \(noun)") { model.reload(item, caller: .window) }
-                .help("Take the version of profiles.json for this \(noun.lowercased()) only (your changes to it are lost)")
-            Button("Save \(noun)") { model.save(item, caller: .window) }
-                .help("Write your version of this \(noun.lowercased()) only to profiles.json (the rest of the file is kept)")
+            Button(reloadTitle) { model.reload(item, caller: .window) }
+                .help(reloadHelp)
+            Button(pending ? "Save \(noun)" : "Delete from File") { model.save(item, caller: .window) }
+                .help(pending ? "Write your version of this \(noun.lowercased()) only to profiles.json (the rest of the file is kept)"
+                      : "Remove this \(noun.lowercased()) from profiles.json (the rest of the file is kept)")
         }
         .disabled(status == nil || !diskReadable)
     }

@@ -44,7 +44,7 @@ struct NetworksTab: View {
                     HStack {
                         Spacer()
                         SyncItemButtons(model: model, item: .network(entry.name), status: entry.status,
-                                        diskReadable: draft.disk != nil, noun: "Network")
+                                        diskReadable: draft.disk != nil, noun: "Network", pending: false)
                     }
                 }
             }
